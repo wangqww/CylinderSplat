@@ -435,25 +435,47 @@ in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat
 | `loc360_double_512x1024` | 360Loc, `V=2`, 512×1024 | 19500 | `cylindersplat_plus_loc360_double_512x1024.py` | `loc360_double_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_512x1024/model.safetensors) |
 | `loc360_single_512x1024` | 360Loc, `V=1`, 512×1024 | 17344 | `cylindersplat_plus_loc360_single_512x1024.py` | `loc360_single_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_single_512x1024/model.safetensors) |
 
-### CylinderSplat+ results (`--novel-only` and `All-views`)
+### CylinderSplat+ vs. Baselines (`--novel-only` and `All-views`)
 
-**MP3D / Replica / Residential (`n=71` total across all 7 PanoGRF test buckets):**
+All metrics below are reported as `WS-PSNR↑ / SSIM↑ / LPIPS↓` unless otherwise noted (`Total` averages all `n=71`
+PanoGRF test tuples across `m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, and `Residential`).
 
-| Model | M3D 1.0 m (Nov) | M3D 1.5 m (Nov) | M3D 2.0 m (Nov) | Replica / Res (Nov WS) | Total `--novel-only` (WS / SSIM / LPIPS) | Total `All-views` (WS / SSIM / LPIPS) |
-|---|---|---|---|---|---|---|
-| `mp3d_double_256x512` | 29.09 / 0.930 / 0.070 | 24.88 / 0.847 / 0.146 | 22.06 / 0.769 / 0.221 | 31.17 / 32.30 | **29.40 / 0.914 / 0.090** | 34.86 / 0.960 / 0.050 |
-| `mp3d_double_512x1024` | 28.16 / 0.918 / 0.107 | 24.66 / 0.851 / 0.188 | 21.99 / 0.789 / 0.263 | 29.87 / 30.77 | **28.41 / 0.911 / 0.121** | 34.60 / 0.960 / 0.065 |
-| `mp3d_single_256x512` | 23.89 / 0.803 / 0.154 | 20.88 / 0.708 / 0.260 | 18.97 / 0.627 / 0.331 | 25.48 / 29.55 | **24.84 / 0.825 / 0.153** | 30.84 / 0.883 / 0.103 |
-| `mp3d_single_512x1024` | 23.36 / 0.801 / 0.207 | 20.75 / 0.736 / 0.300 | 18.87 / 0.673 / 0.368 | 24.73 / 27.58 | **24.16 / 0.829 / 0.189** | 30.53 / 0.885 / 0.127 |
+**1. Two-view MP3D / Replica / Residential — strict `--novel-only` (middle view `[1]`, same protocol as PanSplat):**
 
-**360Loc (`atrium`, `n=500`, PCC evaluated against Depth Anywhere):**
+| Method (`V=2`, strict `--novel-only` `[1]`) | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res (WS) | Total `n=71` (WS / SSIM / LPIPS) |
+|---|---|---|---|---|---|
+| Omni-Scene\* `160×320` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 23.62 / 0.786 / 0.158 | 20.59 / 0.694 / 0.231 | 18.58 / 0.621 / 0.304 | 24.10 / 25.89 | 23.42 / 0.794 / 0.170 |
+| CylinderSplat v1 `512×1024` (Issue #3 eval) | 26.20 | 21.91 | 19.37 | — | — |
+| PanSplat `256×512` (retrained, our eval) | 28.35 / 0.918 / 0.083 | 24.15 / 0.833 / 0.147 | 21.39 / 0.759 / 0.210 | 30.19 / 30.82 | 28.18 / 0.901 / 0.103 |
+| PanSplat (Paper Table 1, quoted) | 28.83 / 0.935 / 0.091 | 24.09 / 0.849 / 0.181 | 20.56 / 0.777 / 0.265 | 30.78 / 30.97 | — |
+| **CylinderSplat+ `256×512` (0-GT)** | **29.09 / 0.930 / 0.070** | **24.88 / 0.847 / 0.146** | **22.06 / 0.769 / 0.221** | **31.17 / 32.30** | **29.40 / 0.914 / 0.090** |
+| **CylinderSplat+ `512×1024` (0-GT)** | 28.16 / 0.918 / 0.107 | **24.66 / 0.851 / 0.188** | **21.99 / 0.789 / 0.263** | 29.87 / 30.77 | 28.41 / 0.911 / 0.121 |
 
-| Model | `--novel-only` WS-PSNR / SSIM / LPIPS / PCC_DA | `All-views` WS-PSNR / SSIM / LPIPS / PCC_DA |
+*(Under `All-views` `[0, 1, 2]`, `Total n=71` WS-PSNR / SSIM / LPIPS is: Omni-Scene\* `160×320` `24.47 / 0.831 / 0.147`,
+PanSplat `256×512` `27.41 / 0.899 / 0.113`, **CylinderSplat+ `256×512` `34.86 / 0.960 / 0.050`**, **CylinderSplat+
+`512×1024` `34.60 / 0.960 / 0.065`**.)*
+
+**2. Single-view MP3D / Replica / Residential (`V=1`, Paper Table 2 comparison, WS-PSNR↑):**
+
+| Method & Protocol | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
+|---|---|---|---|---|---|
+| PanSplat\* (Paper Table 2, `--novel-only`) | 22.43 | 20.84 | **19.72** | 23.32 / 26.59 | — |
+| **CylinderSplat+ `256×512` (`--novel-only` `[0,2]`)** | **23.89** | **20.88** | 18.97 | **25.48 / 29.55** | **24.84 / 0.825 / 0.153** |
+| **CylinderSplat+ `512×1024` (`--novel-only` `[0,2]`)** | 23.36 | 20.75 | 18.87 | 24.73 / 27.58 | 24.16 / 0.829 / 0.189 |
+| CylinderSplat v1 (Paper Table 2, `All-3` `[0,1,2]`) | 27.01 | 25.13 | 23.75 | 26.14 / 27.87 | — |
+| **CylinderSplat+ `256×512` (`All-3` `[0,1,2]`)** | **30.19** | 28.18 | 26.91 | **31.32 / 34.08** | **30.84 / 0.883 / 0.103** |
+| **CylinderSplat+ `512×1024` (`All-3` `[0,1,2]`)** | 30.06 | **28.32** | **27.07** | 30.82 / 32.28 | 30.53 / 0.885 / 0.127 |
+
+**3. 360Loc (`atrium`, `n=500` identical quadruplets, `WS-PSNR / SSIM / LPIPS / PCC_DA`):**
+
+| Method & Views | `--novel-only` (`[1, 2]` for `V=2`; `[0, 2]` for `V=1`) | `All-views` (`[0, 1, 2, 3]` for `V=2`; `[0, 1, 2]` for `V=1`) |
 |---|---|---|
-| `loc360_double_256x512` | **24.39 / 0.833 / 0.152 / 0.831** | 28.64 / 0.904 / 0.092 / 0.831 |
-| `loc360_single_256x512` | **20.98 / 0.730 / 0.221 / 0.815** | 26.20 / 0.816 / 0.151 / 0.822 |
-| `loc360_double_512x1024` | **23.74 / 0.819 / 0.174 / 0.828** | 28.24 / 0.897 / 0.106 / 0.827 |
-| `loc360_single_512x1024` | **20.40 / 0.703 / 0.247 / 0.808** | 26.11 / 0.799 / 0.169 / 0.815 |
+| Omni-Scene\* `160×320` (`V=2`) | 21.94 / 0.701 / 0.226 / 0.842 | 22.87 / 0.745 / 0.182 / 0.841 |
+| PanSplat official `ls933m5x` `512×1024` (`V=2`) | 23.56 / 0.780 / 0.189 / 0.412 | 28.14 / 0.860 / 0.127 / 0.394 |
+| **CylinderSplat+ `256×512` (`V=2`, 0-GT)** | **24.39 / 0.833 / 0.152 / 0.831** | **28.64 / 0.904 / 0.092 / 0.831** |
+| **CylinderSplat+ `512×1024` (`V=2`, 0-GT)** | **23.75 / 0.819 / 0.174 / 0.828** | **28.24 / 0.897 / 0.106 / 0.827** |
+| **CylinderSplat+ `256×512` (`V=1`, 0-GT)** | 20.98 / 0.730 / 0.221 / 0.815 | 26.20 / 0.816 / 0.151 / 0.822 |
+| **CylinderSplat+ `512×1024` (`V=1`, 0-GT)** | 20.40 / 0.703 / 0.247 / 0.808 | 26.11 / 0.799 / 0.169 / 0.815 |
 
 ### Training CylinderSplat+
 
