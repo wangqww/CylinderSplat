@@ -12,3 +12,6 @@ from .omni_gs_cylinder_volume_360loc_pan2 import OmniGaussianCylinderVolume360Lo
 
 # Kansas City: the pixel model with a UniFuse depth prior (omni_gs_160x320_VIGOR_cylinder_pixel_unifuse.py)
 from .omni_gs_cylinder_pixel_unifuse import OmniGaussianCylinderPixelUniFuse
+
+# CylinderSplat+: V-agnostic true cylindrical tri-plane + optional UniK3D prior & Pix-Lite
+from .omni_gs_cyl_triplane import OmniGaussianCylTriPlane

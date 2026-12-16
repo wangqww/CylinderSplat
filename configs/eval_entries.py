@@ -219,3 +219,102 @@ EVAL_ENTRIES["loc360_double_256_da"] = dict(
     EVAL_ENTRIES["loc360_double_256"],
     loader=("data.loc360_dataloader_da", "load_360Loc_data_da"),
 )
+
+# ---------------------------------------------------------------------------
+# CylinderSplat+ evaluation rows (kept in PLUS_EVAL_ENTRIES so the 9 original
+# CylinderSplat rows in EVAL_ENTRIES remain untouched with fix_opengl_pose=False).
+# All MP3D rows forward fix_opengl_pose=True; all rows use exact sample-weighted
+# aggregation (excluding empty-mask frames from masked GT-depth totals).
+# ---------------------------------------------------------------------------
+PLUS_EVAL_ENTRIES = {
+    # MP3D two-view 256x512 (71 scenes, context [0, 2], OpenGL->OpenCV pose conjugation).
+    "plus_mp3d_double_256": dict(
+        _mp3d_256(
+            "data.mp3d_dataloader_double_256",
+            context_views=(0, 2),
+            novel_views=(1,),
+            example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_double_256x512.py",
+        ),
+        loader_kwargs=dict(fix_opengl_pose=True),
+        sample_weighted=True,
+    ),
+    # MP3D single-view 256x512 (71 scenes, context [1], novel [0, 2], OpenGL->OpenCV pose conjugation).
+    "plus_mp3d_single_256": dict(
+        _mp3d_256(
+            "data.mp3d_dataloader_single_256",
+            context_views=(1,),
+            novel_views=(0, 2),
+            example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_single_256x512.py",
+        ),
+        loader_kwargs=dict(fix_opengl_pose=True),
+        sample_weighted=True,
+    ),
+    # MP3D two-view 512x1024 (full 71 scenes matching mp3d_double_512_full, OpenGL->OpenCV pose conjugation).
+    "plus_mp3d_double_512": dict(
+        _mp3d_256(
+            "data.mp3d_dataloader_double_512",
+            context_views=(0, 2),
+            novel_views=(1,),
+            example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_double_512x1024.py",
+        ),
+        loader_kwargs=dict(fix_opengl_pose=True),
+        sample_weighted=True,
+    ),
+    # MP3D single-view 512x1024 (71 scenes, context [1], novel [0, 2], OpenGL->OpenCV pose conjugation).
+    "plus_mp3d_single_512": dict(
+        _mp3d_256(
+            "data.mp3d_dataloader_single_512",
+            context_views=(1,),
+            novel_views=(0, 2),
+            example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_single_512x1024.py",
+        ),
+        loader_kwargs=dict(fix_opengl_pose=True),
+        sample_weighted=True,
+    ),
+    # 360Loc single-view 256x512 on the 'val' split (atrium): context [1], targets [0, 1, 2], novel [0, 2].
+    "loc360_single_256": dict(
+        EVAL_ENTRIES["loc360_double_256"],
+        loader=("data.loc360_dataloader_single_256", "load_360Loc_single_256"),
+        batch_size_key="batch_size_test",
+        context_views=(1,),
+        target_views=(0, 1, 2),
+        novel_views=(0, 2),
+        load="filter",
+        example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_single_256x512.py",
+        sample_weighted=True,
+    ),
+    # 360Loc two-view 512x1024 on the 'val' split (atrium): context [0, 3], targets [0, 1, 2, 3], novel [1, 2].
+    "loc360_double_512": dict(
+        EVAL_ENTRIES["loc360_double_256"],
+        loader=("data.loc360_dataloader_512", "load_360Loc_data_512"),
+        batch_size_key="batch_size_test",
+        load="filter",
+        example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_double_512x1024.py",
+        sample_weighted=True,
+    ),
+}
+
+# 360Loc single-view 256x512 with Depth Anywhere PCC reference.
+PLUS_EVAL_ENTRIES["loc360_single_256_da"] = dict(
+    PLUS_EVAL_ENTRIES["loc360_single_256"],
+    loader=("data.loc360_dataloader_single_256", "load_360Loc_single_256_da"),
+)
+
+# 360Loc two-view 512x1024 with Depth Anywhere PCC reference.
+PLUS_EVAL_ENTRIES["loc360_double_512_da"] = dict(
+    PLUS_EVAL_ENTRIES["loc360_double_512"],
+    loader=("data.loc360_dataloader_512", "load_360Loc_data_512_da"),
+)
+
+# 360Loc single-view 512x1024 on the 'val' split (atrium): context [1], targets [0, 1, 2], novel [0, 2].
+PLUS_EVAL_ENTRIES["loc360_single_512"] = dict(
+    PLUS_EVAL_ENTRIES["loc360_single_256"],
+    loader=("data.loc360_dataloader_single_512", "load_360Loc_single_512"),
+    example_config="configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_single_512x1024.py",
+)
+
+# 360Loc single-view 512x1024 with Depth Anywhere PCC reference.
+PLUS_EVAL_ENTRIES["loc360_single_512_da"] = dict(
+    PLUS_EVAL_ENTRIES["loc360_single_512"],
+    loader=("data.loc360_dataloader_single_512", "load_360Loc_single_512_da"),
+)

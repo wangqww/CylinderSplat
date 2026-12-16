@@ -137,8 +137,14 @@ class GaussianRenderer:
         resolution: list = [512, 512],
         znear: float = 0.1,
         zfar: float = 100.0,
+        prune_invisible: bool = False,
         **kwargs,
     ):
+        """
+        prune_invisible: drop the Gaussians whose opacity is below 1/255 before rasterising. The rasteriser skips every
+            pixel contribution with alpha = min(0.99, opacity * exp(power)) < 1/255 (power <= 0), forward and
+            backward, so such a Gaussian never blends and never gets a gradient: renders are unchanged.
+        """
         self.renderer_type = renderer_type
         if renderer_type == "panorama":
             self.resolution = resolution
@@ -146,12 +152,14 @@ class GaussianRenderer:
             self.resolution = [int(resolution[0] / 2), int(resolution[1] / 4)]
         self.znear = znear
         self.zfar = zfar
-        self.bg_color = torch.tensor([0, 0, 0], dtype=torch.float32, device="cuda")
+        self.prune_invisible = prune_invisible
+        init_device = "cuda" if torch.cuda.is_available() else device
+        self.bg_color = torch.tensor([0, 0, 0], dtype=torch.float32, device=init_device)
 
         self.normal_module = Depth2Normal().to(device)
 
         self.setup_functions()
-        self.C2E = Cube2Equirec(cube_length=resolution[0] // 2, equ_h=resolution[1] // 2)
+        self.C2E = Cube2Equirec(cube_length=resolution[0] // 2, equ_h=resolution[1] // 2, device=init_device)
         self.extrinsics = torch.tensor(
             [
                 [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
@@ -217,11 +225,16 @@ class GaussianRenderer:
         alphas = []
         depths = []
         for b in range(B):
-            means3D = gaussians[b, :, 0:3].contiguous().float()
-            rgbs = gaussians[b, :, 3:6].contiguous().float()  # [N, 3]
-            opacity = gaussians[b, :, 6:7].contiguous().float()
-            rotations = gaussians[b, :, 7:11].contiguous().float()
-            scales = gaussians[b, :, 11:].contiguous().float()
+            gaussians_b = gaussians[b]
+            if self.prune_invisible:
+                # the kernel's threshold 1.0f / 255.0f, compared in float32
+                visible = gaussians_b[:, 6].float() >= torch.tensor(1.0 / 255.0, dtype=torch.float32, device=device)
+                gaussians_b = gaussians_b[visible]
+            means3D = gaussians_b[:, 0:3].contiguous().float()
+            rgbs = gaussians_b[:, 3:6].contiguous().float()  # [N, 3]
+            opacity = gaussians_b[:, 6:7].contiguous().float()
+            rotations = gaussians_b[:, 7:11].contiguous().float()
+            scales = gaussians_b[:, 11:].contiguous().float()
             means2D = torch.zeros_like(means3D, dtype=means3D.dtype, device=device)
 
             for v in range(V):
@@ -315,6 +328,319 @@ class GaussianRenderer:
             "alpha": alphas,  # [B, V, 1, H, W]
             "depth": depths,
         }
+
+    def render_explicit(
+        self,
+        means: Float[Tensor, "B N 3"],
+        colors: Float[Tensor, "B N 3"],
+        opacities: Float[Tensor, "B N 1"],
+        cov3D_precomp: Float[Tensor, "B N 6"],
+        c2w: Float[Tensor, "B V 4 4"],
+        fovx: Float[Tensor, "B V"] = None,
+        fovy: Float[Tensor, "B V"] = None,
+        rays_o: Float[Tensor, "B V H W 3"] = None,
+        rays_d: Float[Tensor, "B V H W 3"] = None,
+        bg_color: Float[Tensor, "... 3"] = None,
+        resolution: Optional[Tuple[int, int]] = None,
+    ):
+        """Render Gaussians with precomputed RGB colors and world-space 3D covariances.
+
+        Args:
+            means: World-space Gaussian centers [B, N, 3].
+            colors: Precomputed RGB colors [B, N, 3] (or per-view [B, V, N, 3]).
+            opacities: Opacities in [0, 1], shape [B, N, 1], [B, N], or per-view [B, V, N, 1].
+            cov3D_precomp: Upper-triangular world-space covariance [xx, xy, xz, yy, yz, zz], shape [B, N, 6].
+            c2w: Camera-to-world extrinsics [B, V, 4, 4].
+            fovx, fovy: Field of view in radians [B, V].
+            rays_o, rays_d: Unused compatibility arguments matching render().
+            bg_color: Optional background RGB color [3]; defaults to self.bg_color on means.device.
+            resolution: Optional custom (H, W) tuple for panorama mode (requires W == 2 * H; disallowed in vanilla).
+
+        Returns:
+            Dict with "image" [B, V, 3, H, W], "alpha" [B, V, 1, H, W], "depth" [B, V, 1, H, W].
+        """
+        assert fovx is not None or fovy is not None
+        if fovx is None:
+            fovx = fovy
+        if fovy is None:
+            fovy = fovx
+
+        if resolution is not None:
+            if self.renderer_type == "vanilla":
+                raise ValueError(
+                    f"render_explicit custom resolution is not supported in 'vanilla' mode, got {resolution!r}"
+                )
+            if not isinstance(resolution, (tuple, list)) or len(resolution) != 2:
+                raise ValueError(f"resolution must be a 2-tuple of positive integers (H, W), got {resolution!r}")
+            res_h, res_w = resolution
+            if (
+                isinstance(res_h, bool)
+                or isinstance(res_w, bool)
+                or not isinstance(res_h, int)
+                or not isinstance(res_w, int)
+                or res_h <= 0
+                or res_w <= 0
+            ):
+                raise ValueError(
+                    f"resolution must be a 2-tuple of positive non-bool integers (H, W), got {resolution!r}"
+                )
+            if self.renderer_type == "panorama" and res_w != 2 * res_h:
+                raise ValueError(
+                    f"panorama render_explicit requires W == 2 * H (else CUDA rasterizer switches to pinhole), "
+                    f"got resolution=({res_h}, {res_w})"
+                )
+            render_h, render_w = int(res_h), int(res_w)
+        else:
+            render_h, render_w = self.resolution[0], self.resolution[1]
+
+        if opacities.ndim == 2:
+            opacities = opacities.unsqueeze(-1)
+            per_view_opacities = False
+        elif opacities.ndim == 3:
+            per_view_opacities = False
+        elif opacities.ndim == 4:
+            expected_op_shape = (int(c2w.shape[0]), int(c2w.shape[1]), int(means.shape[1]), 1)
+            if tuple(opacities.shape) != expected_op_shape:
+                raise ValueError(
+                    f"4D per-view opacities must have shape (B, V, N, 1)={expected_op_shape}, "
+                    f"got {tuple(opacities.shape)}"
+                )
+            per_view_opacities = True
+        else:
+            raise ValueError(
+                f"opacities must be 2D [B, N], 3D [B, N, 1], or 4D [B, V, N, 1], got {tuple(opacities.shape)}"
+            )
+
+        device = means.device
+        if colors.ndim == 3:
+            per_view_colors = False
+        elif colors.ndim == 4:
+            expected_color_shape = (int(c2w.shape[0]), int(c2w.shape[1]), int(means.shape[1]), 3)
+            if tuple(colors.shape) != expected_color_shape:
+                raise ValueError(
+                    f"4D per-view colors must have shape (B, V, N, 3)={expected_color_shape}, "
+                    f"got {tuple(colors.shape)}"
+                )
+            per_view_colors = True
+        else:
+            raise ValueError(
+                f"colors must be 3D [B, N, 3] or 4D [B, V, N, 3], got {tuple(colors.shape)}"
+            )
+
+        with torch.cuda.amp.autocast(enabled=False):
+            c2w_f = c2w.float()
+            fovx_f = fovx.float()
+            fovy_f = fovy.float()
+            bg = (self.bg_color if bg_color is None else bg_color).to(device=device, dtype=torch.float32).reshape(3)
+
+            if self.renderer_type == "vanilla":
+                c2b = torch.inverse(self.extrinsics).to(c2w_f.device)
+                c2w_f = c2w_f[:, :, None, :, :] @ c2b[None, None, :, :, :]  # B V 6 4 4
+                c2w_f = c2w_f.reshape(c2w_f.shape[0], -1, 4, 4)
+                fovx_f = fovx_f.repeat(1, 6)
+                fovy_f = fovy_f.repeat(1, 6)
+                if per_view_colors:
+                    colors = colors.repeat_interleave(6, dim=1)
+                if per_view_opacities:
+                    opacities = opacities.repeat_interleave(6, dim=1)
+            B, V = c2w_f.shape[:2]
+            H, W = render_h, render_w
+            vis_thresh = torch.tensor(1.0 / 255.0, dtype=torch.float32, device=device)
+
+            images = []
+            alphas = []
+            depths = []
+            for b in range(B):
+                means_b_raw = means[b]
+                colors_b_raw = colors[b]
+                opacities_b_raw = opacities[b]
+                cov_b_raw = cov3D_precomp[b]
+
+                if not per_view_opacities:
+                    if self.prune_invisible:
+                        visible = opacities_b_raw[:, 0].float() >= vis_thresh
+                        means_b = means_b_raw[visible]
+                        opacities_b = opacities_b_raw[visible]
+                        cov_b = cov_b_raw[visible]
+                    else:
+                        visible = None
+                        means_b = means_b_raw
+                        opacities_b = opacities_b_raw
+                        cov_b = cov_b_raw
+
+                    if means_b.shape[0] == 0:
+                        zero_anchor = (
+                            means_b_raw.float().sum() * 0.0
+                            + colors_b_raw.float().sum() * 0.0
+                            + opacities_b_raw.float().sum() * 0.0
+                            + cov_b_raw.float().sum() * 0.0
+                        )
+                        empty_img = bg.view(3, 1, 1).expand(3, H, W).clamp(min=0.0, max=1.0) + zero_anchor
+                        empty_alpha = torch.zeros((1, H, W), dtype=torch.float32, device=device) + zero_anchor
+                        empty_depth = torch.zeros((1, H, W), dtype=torch.float32, device=device) + zero_anchor
+                        for _ in range(V):
+                            images.append(empty_img)
+                            alphas.append(empty_alpha)
+                            depths.append(empty_depth)
+                        continue
+
+                    means3D_shared = means_b.contiguous().float()
+                    opacity_shared = opacities_b.contiguous().float()
+                    cov_i_shared = cov_b.contiguous().float()
+                    means2D_shared = torch.zeros_like(means3D_shared, dtype=means3D_shared.dtype, device=device)
+                    if not per_view_colors:
+                        colors_i_shared = (
+                            (colors_b_raw[visible] if visible is not None else colors_b_raw).contiguous().float()
+                        )
+                elif not self.prune_invisible:
+                    if means_b_raw.shape[0] == 0:
+                        zero_anchor = (
+                            means_b_raw.float().sum() * 0.0
+                            + colors_b_raw.float().sum() * 0.0
+                            + opacities_b_raw.float().sum() * 0.0
+                            + cov_b_raw.float().sum() * 0.0
+                        )
+                        empty_img = bg.view(3, 1, 1).expand(3, H, W).clamp(min=0.0, max=1.0) + zero_anchor
+                        empty_alpha = torch.zeros((1, H, W), dtype=torch.float32, device=device) + zero_anchor
+                        empty_depth = torch.zeros((1, H, W), dtype=torch.float32, device=device) + zero_anchor
+                        for _ in range(V):
+                            images.append(empty_img)
+                            alphas.append(empty_alpha)
+                            depths.append(empty_depth)
+                        continue
+
+                    means3D_shared = means_b_raw.contiguous().float()
+                    cov_i_shared = cov_b_raw.contiguous().float()
+                    means2D_shared = torch.zeros_like(means3D_shared, dtype=means3D_shared.dtype, device=device)
+                    if not per_view_colors:
+                        colors_i_shared = colors_b_raw.contiguous().float()
+
+                for v in range(V):
+                    if per_view_opacities:
+                        op_v_raw = opacities_b_raw[v]
+                        if self.prune_invisible:
+                            vis_v = op_v_raw[:, 0].float() >= vis_thresh
+                            means_v = means_b_raw[vis_v]
+                            if means_v.shape[0] == 0:
+                                zero_anchor = (
+                                    means_b_raw.float().sum() * 0.0
+                                    + (colors_b_raw[v] if per_view_colors else colors_b_raw).float().sum() * 0.0
+                                    + op_v_raw.float().sum() * 0.0
+                                    + cov_b_raw.float().sum() * 0.0
+                                )
+                                images.append(bg.view(3, 1, 1).expand(3, H, W).clamp(min=0.0, max=1.0) + zero_anchor)
+                                alphas.append(torch.zeros((1, H, W), dtype=torch.float32, device=device) + zero_anchor)
+                                depths.append(torch.zeros((1, H, W), dtype=torch.float32, device=device) + zero_anchor)
+                                continue
+                            means3D = means_v.contiguous().float()
+                            opacity = op_v_raw[vis_v].contiguous().float()
+                            cov_i = cov_b_raw[vis_v].contiguous().float()
+                            means2D = torch.zeros_like(means3D, dtype=means3D.dtype, device=device)
+                            colors_i = (
+                                colors_b_raw[v][vis_v] if per_view_colors else colors_b_raw[vis_v]
+                            ).contiguous().float()
+                        else:
+                            means3D = means3D_shared
+                            opacity = op_v_raw.contiguous().float()
+                            cov_i = cov_i_shared
+                            means2D = means2D_shared
+                            colors_i = (
+                                colors_b_raw[v].contiguous().float() if per_view_colors else colors_i_shared
+                            )
+                    else:
+                        means3D = means3D_shared
+                        opacity = opacity_shared
+                        cov_i = cov_i_shared
+                        means2D = means2D_shared
+                        colors_i = (
+                            (colors_b_raw[v][visible] if visible is not None else colors_b_raw[v]).contiguous().float()
+                            if per_view_colors
+                            else colors_i_shared
+                        )
+                    fovx_ = fovx_f[b, v].clone()
+                    fovy_ = fovy_f[b, v].clone()
+                    c2w_ = c2w_f[b, v].clone()
+                    w2c, proj, cam_p = get_cam_info_gaussian(
+                        c2w=c2w_, fovx=fovx_, fovy=fovy_, znear=self.znear, zfar=self.zfar
+                    )
+                    tan_half_fovx = torch.tan(fovx_ * 0.5)
+                    tan_half_fovy = torch.tan(fovy_ * 0.5)
+
+                    if self.renderer_type == "vanilla":
+                        raster_settings = GaussianRasterizationSettings(
+                            image_height=H,
+                            image_width=W,
+                            tanfovx=tan_half_fovx,
+                            tanfovy=tan_half_fovy,
+                            bg=bg,
+                            scale_modifier=1.0,
+                            viewmatrix=w2c,
+                            projmatrix=proj,
+                            sh_degree=0,
+                            campos=cam_p,
+                            prefiltered=False,
+                            debug=False,
+                        )
+                        rasterizer = GaussianRasterizer(raster_settings=raster_settings)
+                        rendered_image, radii, rendered_depth, rendered_alpha = rasterizer(
+                            means3D=means3D,
+                            means2D=means2D,
+                            shs=None,
+                            colors_precomp=colors_i,
+                            opacities=opacity,
+                            scales=None,
+                            rotations=None,
+                            cov3D_precomp=cov_i,
+                        )
+                    elif self.renderer_type == "panorama":
+                        raster_settings = GaussianRasterizationSettings(
+                            image_height=H,
+                            image_width=W,
+                            tanfovx=tan_half_fovx,
+                            tanfovy=tan_half_fovy,
+                            bg=bg,
+                            scale_modifier=1.0,
+                            viewmatrix=w2c,
+                            projmatrix=proj,
+                            sh_degree=0,
+                            campos=cam_p,
+                            prefiltered=False,
+                            debug=False,
+                        )
+                        rasterizer = GaussianRasterizer(raster_settings=raster_settings)
+                        rendered_image, feature_map, confidence_map, rendered_alpha, rendered_depth, rendered_radii = (
+                            rasterizer(
+                                means3D=means3D,
+                                means2D=means2D,
+                                shs=None,
+                                colors_precomp=colors_i,
+                                opacities=opacity,
+                                scales=None,
+                                rotations=None,
+                                cov3D_precomp=cov_i,
+                            )
+                        )
+                    else:
+                        raise NotImplementedError
+
+                    rendered_image = torch.clamp(rendered_image, min=0.0, max=1.0)
+                    images.append(rendered_image)
+                    alphas.append(rendered_alpha)
+                    depths.append(rendered_depth)
+
+            if self.renderer_type == "panorama":
+                images = torch.stack(images, dim=0).view(B, V, 3, H, W)
+                alphas = torch.stack(alphas, dim=0).view(B, V, 1, H, W)
+                depths = torch.stack(depths, dim=0).view(B, V, 1, H, W)
+            else:
+                images = self.C2E(torch.stack(images, dim=0)).view(B, -1, 3, H * 2, W * 4)
+                alphas = self.C2E(torch.stack(alphas, dim=0)).view(B, -1, 1, H * 2, W * 4)
+                depths = self.C2E(torch.stack(depths, dim=0)).view(B, -1, 1, H * 2, W * 4)
+            return {
+                "image": images,  # [B, V, 3, H, W]
+                "alpha": alphas,  # [B, V, 1, H, W]
+                "depth": depths,
+            }
 
     def save_ply(self, gaussians, path, compatible=True):
         # gaussians: [B, N, 14]

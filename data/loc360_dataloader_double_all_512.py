@@ -1,5 +1,6 @@
 """360Loc two-view panorama loader at 256x512 (despite the file name) for the 360Loc train and eval rows."""
 
+from pathlib import Path
 from typing import Literal
 
 import torch
@@ -33,23 +34,35 @@ w2w = torch.tensor(
 ).float()
 
 
-def one_sample(scene, extrinsics, stage="train", i=0):
+def one_sample(scene, extrinsics, stage="train", i=0, times_per_scene=100):
     num_views, _, _ = extrinsics.shape
     context_gap = 4
+    half_gap = context_gap // 2
+    if num_views < context_gap + 1:
+        raise ValueError(f"one_sample requires at least {context_gap + 1} views, got {num_views}")
 
-    # Pick the left and right context indices.
+    lo_valid = half_gap
+    hi_valid = num_views - half_gap - 1  # inclusive: [2, num_views - 3]
 
-    if stage == "val":
-        index_context_left = (num_views - context_gap - 1) * (i + 1) / max((100 + 1), 1)
-        index_context_left = int(index_context_left)
+    if stage != "train":
+        num_samples = max(int(times_per_scene), 1)
+        if num_samples == 1:
+            index_context = lo_valid
+        else:
+            frac = min(max(int(i), 0), num_samples - 1) / float(num_samples - 1)
+            index_context = lo_valid + int(round((hi_valid - lo_valid) * frac))
+        index_context = max(lo_valid, min(hi_valid, index_context))
     else:
-        index_context_left = torch.randint(context_gap, (num_views - context_gap - 1), (1,)).item()
+        # Keep [4, n - 5] margins on long sequences (n >= 10); use full valid [2, n - 3] on short n = 5..9.
+        if num_views >= 10:
+            lo_tr, hi_tr = context_gap, num_views - context_gap - 1
+        else:
+            lo_tr, hi_tr = lo_valid, hi_valid
+        index_context = int(torch.randint(lo_tr, hi_tr + 1, (1,)).item())
 
     return (
-        torch.tensor([index_context_left]),
-        torch.tensor(
-            (index_context_left - context_gap // 2, index_context_left, index_context_left + context_gap // 2)
-        ),
+        torch.tensor([index_context]),
+        torch.tensor((index_context - half_gap, index_context, index_context + half_gap)),
     )
 
 
@@ -98,12 +111,32 @@ def two_sample(scene, extrinsics, times_per_scene, stage="train", i=0):
     )
 
 
+def _resolve_image_path(path) -> Path:
+    """Return ``path`` when present, else a lossless ``.png`` sibling for ``.jpg`` paths.
+
+    Accepts both ``Path`` and ``str``. When neither file exists, returns ``Path(path)`` so callers
+    still observe ``FileNotFoundError`` for the original path.
+    """
+    p = Path(path)
+    if p.exists():
+        return p
+    if p.suffix.lower() == ".jpg":
+        png = p.with_suffix(".png")
+        if png.exists():
+            return png
+    return p
+
+
 class Dataset360Loc(IterableDataset):
     def __init__(
         self,
         stage,
         interleave=False,
         pcc_reference="depth_metric",
+        skip_unused_depths: bool = False,
+        height: int = pano_height,
+        width: int = pano_width,
+        skip_rays: bool = False,
     ) -> None:
         """stage: 'train' (concourse, hall, piatrium) or another stage ('val' = the held-out atrium).
 
@@ -114,6 +147,16 @@ class Dataset360Loc(IterableDataset):
                 uint8 (to_tensor's exact values), so a persistent worker decodes every frame once.
             pcc_reference (evaluation stages only): 'depth_metric' (the UniK3D prior, as released) or
                 'depth_anywhere' (the Depth Anywhere pseudo-GT the paper's PCC uses) as outputs['depth'].
+            skip_unused_depths (train only): load only context depth_metric/*_depth.npy (and context
+                *_conf.npy when present on disk). Missing context *_conf.npy views emit full-resolution
+                (1, H, W) zeros with inputs_pix['conf_m_valid'][i] = False so mixed batches always stack
+                safely in DataLoader; unused target depth/conf outputs use (n_tgt, 1, 1, 1) zero
+                placeholders. When combined with interleave=True, caches resized (1, H, W) context
+                depth_m/conf_m tensors in self._depth_cache.
+            height, width: output panorama resolution (defaults to pano_height=256, pano_width=512).
+            skip_rays (train only): skip per-sample get_rays(...) construction and populate
+                inputs_pix['rays_o'/'rays_d'] and outputs['rays_o'/'rays_d'] with (n, 1, 1, 3) float32
+                zero placeholders (default_collate-safe; preserves exact dict keys).
         """
         super().__init__()
         if interleave and stage != "train":
@@ -122,15 +165,29 @@ class Dataset360Loc(IterableDataset):
             raise ValueError(f"pcc_reference must be 'depth_metric' or 'depth_anywhere', got {pcc_reference!r}")
         if pcc_reference != "depth_metric" and stage == "train":
             raise ValueError("pcc_reference applies to evaluation stages only")
+        if not isinstance(skip_unused_depths, bool):
+            raise ValueError(f"skip_unused_depths must be a bool, got {skip_unused_depths!r}")
+        if skip_unused_depths and stage != "train":
+            raise ValueError(f"skip_unused_depths applies to the train split only, not stage {stage!r}")
+        if not isinstance(skip_rays, bool):
+            raise ValueError(f"skip_rays must be a bool, got {skip_rays!r}")
+        if skip_rays and stage != "train":
+            raise ValueError(f"skip_rays applies to the train split only, not stage {stage!r}")
+        if isinstance(height, bool) or not isinstance(height, int) or height <= 0:
+            raise ValueError(f"height must be a positive int, got {height!r}")
+        if isinstance(width, bool) or not isinstance(width, int) or width <= 0:
+            raise ValueError(f"width must be a positive int, got {width!r}")
         self.interleave = interleave
         self.pcc_reference = pcc_reference
+        self.skip_unused_depths = skip_unused_depths
+        self.skip_rays = skip_rays
         self.stage = stage
         self.to_tensor = tf.ToTensor()
         # NOTE: update near & far; remember to DISABLE `apply_bounds_shim` in encoder
         self.near = 0.45
         self.far = 50
-        self.width = pano_width
-        self.height = pano_height
+        self.width = width
+        self.height = height
 
         if stage == "train":
             locations = ["concourse", "hall", "piatrium"]
@@ -146,6 +203,22 @@ class Dataset360Loc(IterableDataset):
         self.times_per_scene = 1000 if self.stage == "train" else 100
         self.load_images = True
         self.direction = get_panorama_ray_directions(self.height, self.width)
+
+    @property
+    def pano_height(self) -> int:
+        return self.height
+
+    @pano_height.setter
+    def pano_height(self, value: int) -> None:
+        self.height = value
+
+    @property
+    def pano_width(self) -> int:
+        return self.width
+
+    @pano_width.setter
+    def pano_width(self, value: int) -> None:
+        self.width = value
 
     def shuffle(self, lst: list) -> list:
         indices = torch.randperm(len(lst))
@@ -164,25 +237,35 @@ class Dataset360Loc(IterableDataset):
         extrinsics = [self.load_extrinsics(example)[1] for example in self.data]
         return sum(len(e) for e in extrinsics)
 
+    def _sample_indices(self, scene, extrinsics_orig, i):
+        return two_sample(
+            scene,
+            extrinsics_orig,
+            self.times_per_scene,
+            stage=self.stage,
+            i=i,
+        )
+
     def __iter__(self):
         if self.interleave:
             yield from self._iter_interleaved()
             return
         # Chunks must be shuffled here (not inside __init__) for validation to show
-        # random chunks.
+        # random chunks. Iterate a local copy so self.data is never mutated across epochs.
+        data = list(self.data)
         if self.stage in ("train"):
-            self.data = self.shuffle(self.data)
+            data = self.shuffle(data)
 
         # When testing, the data loaders alternate chunks.
         worker_info = torch.utils.data.get_worker_info()
         if worker_info is not None:
-            self.data = [
+            data = [
                 example
-                for data_idx, example in enumerate(self.data)
+                for data_idx, example in enumerate(data)
                 if data_idx % worker_info.num_workers == worker_info.id
             ]
 
-        for example_path in self.data:
+        for example_path in data:
             frames, extrinsics_orig = self.load_extrinsics(example_path)
             scene = f"{example_path.parts[-3]}-{example_path.parts[-1]}"
 
@@ -191,13 +274,7 @@ class Dataset360Loc(IterableDataset):
                 images = self.convert_images(images_path)
 
             for i in range(self.times_per_scene):
-                context_indices, target_indices = two_sample(
-                    scene,
-                    extrinsics_orig,
-                    self.times_per_scene,
-                    stage=self.stage,
-                    i=i,
-                )
+                context_indices, target_indices = self._sample_indices(scene, extrinsics_orig, i)
                 if context_indices is None:
                     break
 
@@ -236,13 +313,7 @@ class Dataset360Loc(IterableDataset):
             s, i = pairs[k]
             example_path, frames, extrinsics_orig, images_path = sequences[s]
             scene = f"{example_path.parts[-3]}-{example_path.parts[-1]}"
-            context_indices, target_indices = two_sample(
-                scene,
-                extrinsics_orig,
-                self.times_per_scene,
-                stage=self.stage,
-                i=i,
-            )
+            context_indices, target_indices = self._sample_indices(scene, extrinsics_orig, i)
             yield self._make_sample(
                 example_path,
                 frames,
@@ -253,6 +324,10 @@ class Dataset360Loc(IterableDataset):
                 images_path=images_path,
             )
 
+    def _reference_extrinsics(self, context_extrinsics, target_extrinsics):
+        """Anchor relative extrinsics to the first context camera (identical to target[0] for V=2, target-pose-independent for V=1)."""
+        return context_extrinsics[:1]
+
     def _make_sample(
         self, example_path, frames, extrinsics_orig, context_indices, target_indices, images=None, images_path=None
     ):
@@ -261,7 +336,7 @@ class Dataset360Loc(IterableDataset):
         # Resize the world to make the baseline 1.
         context_extrinsics = extrinsics_orig[context_indices]
         target_extrinsics = extrinsics_orig[target_indices]
-        ref_extrinsics = target_extrinsics[:1]
+        ref_extrinsics = self._reference_extrinsics(context_extrinsics, target_extrinsics)
         target_extrinsics_relative = torch.inverse(ref_extrinsics) @ target_extrinsics
         context_extrinsics_relative = torch.inverse(ref_extrinsics) @ context_extrinsics
 
@@ -277,61 +352,92 @@ class Dataset360Loc(IterableDataset):
 
         input_dict = {"rgb": context_images}
 
+        n_ctx = len(context_indices)
+        n_tgt = len(target_indices)
         # Load the depth.
-        # relative depth path
-        index = torch.cat((context_indices, target_indices))
-        depths_path = []
-        depths_m_path = []
-        confs_m_path = []
-        if self.stage == "train":
-            for i in index:
-                depths_path.append(str(images_path[i]).replace("image", "depth_metric").replace(".jpg", "_depth.npy"))
-                depths_m_path.append(str(images_path[i]).replace("image", "depth_metric").replace(".jpg", "_depth.npy"))
-                confs_m_path.append(str(images_path[i]).replace("image", "depth_metric").replace(".jpg", "_conf.npy"))
-        else:
-            depths_path = [example_path / "depth_metric" / frames[i].replace(".jpg", "_depth.npy") for i in index]
-            depths_m_path = [example_path / "depth_metric" / frames[i].replace(".jpg", "_depth.npy") for i in index]
-            confs_m_path = [example_path / "depth_metric" / frames[i].replace(".jpg", "_conf.npy") for i in index]
-
-        target_index = len(context_indices)
-
-        if self.pcc_reference == "depth_anywhere":
-            # PCC reference = Depth Anywhere pseudo-GT, read like the 160x320 loader
-            # (data/loc360_dataloader_double_all.py: the png through convert_images, then clamp)
-            depths_path = [
-                example_path / "depthanywhere" / frames[i].replace(".jpg", "_depth_anywhere.png") for i in index
+        if self.skip_unused_depths:
+            # Train-only fast path: load ONLY context metric depths (and context confs when present on disk).
+            # Missing *_conf.npy views emit full-res (1, H, W) zeros with conf_m_valid[i] = False so mixed
+            # batches never crash torch.stack in DataLoader.
+            context_depths_m_path = [
+                example_path / "depth_metric" / f"{Path(frames[int(i)]).stem}_depth.npy" for i in context_indices
             ]
-            context_depths = self.convert_images(depths_path[:target_index], strict=True)
-            target_depths = self.convert_images(depths_path[target_index:], strict=True)
+            context_confs_m_path = [
+                example_path / "depth_metric" / f"{Path(frames[int(i)]).stem}_conf.npy" for i in context_indices
+            ]
+            if self.interleave:
+                context_m_depths = torch.stack([self.depth_m_tensor(p) for p in context_depths_m_path])
+            else:
+                context_m_depths = self.convert_depths(context_depths_m_path)
+            conf_slices = []
+            conf_valid_flags = []
+            for p in context_confs_m_path:
+                if p.is_file():
+                    conf_t = self.depth_m_tensor(p) if self.interleave else self.convert_depths([p])[0]
+                    conf_slices.append(conf_t)
+                    conf_valid_flags.append(True)
+                else:
+                    conf_slices.append(torch.zeros((1, self.height, self.width), dtype=torch.float32))
+                    conf_valid_flags.append(False)
+            context_m_confs = torch.stack(conf_slices)
+            conf_m_valid = torch.tensor(conf_valid_flags, dtype=torch.bool).view(n_ctx, 1, 1, 1)
+            target_depths = torch.zeros((n_tgt, 1, 1, 1), dtype=torch.float32)
+            target_m_depths = torch.zeros((n_tgt, 1, 1, 1), dtype=torch.float32)
+            target_m_confs = torch.zeros((n_tgt, 1, 1, 1), dtype=torch.float32)
         else:
-            context_depths = self.convert_depths(depths_path[:target_index])
-            target_depths = self.convert_depths(depths_path[target_index:])
-        # metric depth path
-        context_m_depths = self.convert_depths(depths_m_path[:target_index])
-        target_m_depths = self.convert_depths(depths_m_path[target_index:])
+            # relative depth path
+            index = torch.cat((context_indices, target_indices))
+            depths_path = [example_path / "depth_metric" / f"{Path(frames[int(i)]).stem}_depth.npy" for i in index]
+            depths_m_path = list(depths_path)
+            confs_m_path = [example_path / "depth_metric" / f"{Path(frames[int(i)]).stem}_conf.npy" for i in index]
 
-        context_m_confs = self.convert_depths(confs_m_path[:target_index])
-        target_m_confs = self.convert_depths(confs_m_path[target_index:])
+            target_index = n_ctx
 
-        context_depths = context_depths.clamp(min=0.0)
-        target_depths = target_depths.clamp(min=0.0)
+            if self.pcc_reference == "depth_anywhere":
+                # PCC reference = Depth Anywhere pseudo-GT, read like the 160x320 loader
+                # (data/loc360_dataloader_double_all.py: the png through convert_images, then clamp)
+                depths_path = [
+                    example_path / "depthanywhere" / f"{Path(frames[int(i)]).stem}_depth_anywhere.png" for i in index
+                ]
+                context_depths = self.convert_images(depths_path[:target_index], strict=True)
+                target_depths = self.convert_images(depths_path[target_index:], strict=True)
+            else:
+                context_depths = self.convert_depths(depths_path[:target_index])
+                target_depths = self.convert_depths(depths_path[target_index:])
+            # metric depth path
+            context_m_depths = self.convert_depths(depths_m_path[:target_index])
+            target_m_depths = self.convert_depths(depths_m_path[target_index:])
+
+            context_m_confs = self.convert_depths(confs_m_path[:target_index])
+            target_m_confs = self.convert_depths(confs_m_path[target_index:])
+            conf_m_valid = torch.ones((n_ctx, 1, 1, 1), dtype=torch.bool)
+
+            context_depths = context_depths.clamp(min=0.0)
+            target_depths = target_depths.clamp(min=0.0)
 
         # process rays
         output_fovxs = torch.deg2rad(torch.tensor([90], dtype=torch.float32)).repeat(len(target_indices))
         output_fovys = torch.deg2rad(torch.tensor([90], dtype=torch.float32)).repeat(len(target_indices))
-        input_directions = output_directions = self.direction.unsqueeze(0)
+        if self.skip_rays:
+            input_rays_o = torch.zeros((n_ctx, 1, 1, 3), dtype=torch.float32)
+            input_rays_d = torch.zeros((n_ctx, 1, 1, 3), dtype=torch.float32)
+            output_rays_o = torch.zeros((n_tgt, 1, 1, 3), dtype=torch.float32)
+            output_rays_d = torch.zeros((n_tgt, 1, 1, 3), dtype=torch.float32)
+        else:
+            input_directions = output_directions = self.direction.unsqueeze(0)
 
-        input_rays_o, input_rays_d = get_rays(
-            input_directions, context_extrinsics_relative, keepdim=True, normalize=False
-        )
-        output_rays_o, output_rays_d = get_rays(
-            output_directions, target_extrinsics_relative, keepdim=True, normalize=False
-        )
+            input_rays_o, input_rays_d = get_rays(
+                input_directions, context_extrinsics_relative, keepdim=True, normalize=False
+            )
+            output_rays_o, output_rays_d = get_rays(
+                output_directions, target_extrinsics_relative, keepdim=True, normalize=False
+            )
         fx, fy, cx, cy = 0.25, 0.5, 0.5, 0.5
 
         input_dict_pix = {
             "depth_m": context_m_depths,
             "conf_m": context_m_confs,
+            "conf_m_valid": conf_m_valid,
             "ck": torch.zeros(1, 3, 3),
             "c2w": context_extrinsics_relative,
             "cx": torch.tensor([cx]),
@@ -371,8 +477,27 @@ class Dataset360Loc(IterableDataset):
         for depth_path in depths:
             depth = np.load(depth_path, allow_pickle=False)
             depth = torch.tensor(depth, dtype=torch.float32)
+            if depth.ndim == 2:
+                depth = depth.unsqueeze(0)
             torch_depths.append(depth)
-        return F.interpolate(torch.stack(torch_depths), size=(self.height, self.width), mode="nearest")
+        stacked = torch.stack(torch_depths)
+        if tuple(stacked.shape[-2:]) == (self.height, self.width):
+            return stacked
+        return F.interpolate(stacked, size=(self.height, self.width), mode="nearest")
+
+    def depth_m_tensor(self, path) -> Tensor:
+        """One metric depth frame resized like convert_depths, cached as float32 (1, H, W)."""
+        cache = self.__dict__.setdefault("_depth_cache", {})
+        key = str(path)
+        if key not in cache:
+            depth = np.load(path, allow_pickle=False)
+            t = torch.tensor(depth, dtype=torch.float32)
+            if t.ndim == 2:
+                t = t.unsqueeze(0)
+            if tuple(t.shape[-2:]) != (self.height, self.width):
+                t = F.interpolate(t.unsqueeze(0), size=(self.height, self.width), mode="nearest").squeeze(0)
+            cache[key] = t.contiguous()
+        return cache[key]
 
     def convert_images(
         self,
@@ -382,11 +507,13 @@ class Dataset360Loc(IterableDataset):
         # strict: raise on an unreadable file (the default prints and skips it, as released, which
         # shifts every later frame of a stacked sequence against its pose)
         torch_images = []
+        target_size = (self.width, self.height)
         for image in images:
             try:
-                image = Image.open(image)
-                image = image.resize([self.width, self.height], Image.LANCZOS)
-                torch_images.append(self.to_tensor(image))
+                resolved = _resolve_image_path(image)
+                with Image.open(resolved) as pil_img:
+                    img = pil_img if pil_img.size == target_size else pil_img.resize([self.width, self.height], Image.LANCZOS)
+                    torch_images.append(self.to_tensor(img))
             except Exception as e:
                 if strict:
                     raise
@@ -402,11 +529,14 @@ class Dataset360Loc(IterableDataset):
         cache = self.__dict__.setdefault("_frame_cache", {})
         key = str(path)
         if key not in cache:
-            image = Image.open(path)
-            image = image.resize([self.width, self.height], Image.LANCZOS)
-            if image.mode != "RGB":
-                raise ValueError(f"{path}: expected an RGB image, got mode {image.mode}")
-            cache[key] = torch.from_numpy(np.array(image, dtype=np.uint8)).permute(2, 0, 1).contiguous()
+            resolved = _resolve_image_path(path)
+            target_size = (self.width, self.height)
+            with Image.open(resolved) as image:
+                if image.size != target_size:
+                    image = image.resize([self.width, self.height], Image.LANCZOS)
+                if image.mode != "RGB":
+                    raise ValueError(f"{resolved}: expected an RGB image, got mode {image.mode}")
+                cache[key] = torch.from_numpy(np.array(image, dtype=np.uint8)).permute(2, 0, 1).contiguous()
         return cache[key]
 
     def convert_poses(

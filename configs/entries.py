@@ -273,6 +273,107 @@ STAGE4_ENTRIES = {
 }
 
 # ---------------------------------------------------------------------------
+# CylinderSplat+ training rows (4-GPU DDP via configs/accelerate/accel_4proc.yaml).
+# Kept in PLUS_ENTRIES so the 7 original CylinderSplat rows in ENTRIES and
+# STAGE4_ENTRIES remain untouched. All 8 rows read batch_size_val for validation,
+# use OneCycleLR with loaders_before_model, enable plus_mode (1-indexed step saves,
+# distributed validation, rank-offset worker seeds, idempotent --save-final), and
+# forward fix_opengl_pose=True on MP3D rows. 360Loc rows keep validation=None
+# (IterableDataset + DataLoaderDispatcher deadlocks if rank 0 validates alone).
+# ---------------------------------------------------------------------------
+
+
+def _plus_mp3d_row(config_path, loader_module):
+    return dict(
+        configs=[config_path],
+        loader=dict(
+            module=loader_module,
+            factory="load_MP3D_data",
+            dataset_class="DatasetMP3D",
+            dataset_kwargs=dict(
+                train=dict(stage="train", fix_opengl_pose=True),
+                val=dict(stage="val", fix_opengl_pose=True),
+            ),
+            call=_dataloader_call(32),
+            num_workers=32,
+            shuffle=False,
+            stages=LOADER_STAGES,
+            iterable=False,
+        ),
+        batch_size=dict(train="batch_size_train", val="batch_size_val"),
+        scheduler="onecycle",
+        setup_order="loaders_before_model",
+        train_forward="module",
+        num_processes=4,
+        validation="module",
+        plus_mode=True,
+    )
+
+
+def _plus_loc360_row(config_path, loader_module, factory):
+    return dict(
+        configs=[config_path],
+        loader=dict(
+            module=loader_module,
+            factory=factory,
+            dataset_class="Dataset360Loc",
+            dataset_kwargs=dict(train=dict(stage="train"), val=dict(stage="val")),
+            call=_dataloader_call(1),
+            num_workers=1,
+            shuffle=False,
+            stages=LOADER_STAGES,
+            iterable=True,
+        ),
+        batch_size=dict(train="batch_size_train", val="batch_size_val"),
+        scheduler="onecycle",
+        setup_order="loaders_before_model",
+        train_forward="module",
+        num_processes=4,
+        validation=None,
+        plus_mode=True,
+    )
+
+
+PLUS_ENTRIES = {
+    "plus_mp3d_double_256": _plus_mp3d_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_double_256x512.py",
+        "data.mp3d_dataloader_double_256",
+    ),
+    "plus_mp3d_single_256": _plus_mp3d_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_single_256x512.py",
+        "data.mp3d_dataloader_single_256",
+    ),
+    "plus_mp3d_double_512": _plus_mp3d_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_double_512x1024.py",
+        "data.mp3d_dataloader_double_512",
+    ),
+    "plus_mp3d_single_512": _plus_mp3d_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_single_512x1024.py",
+        "data.mp3d_dataloader_single_512",
+    ),
+    "plus_loc360_double_256": _plus_loc360_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_double_256x512.py",
+        "data.loc360_dataloader_double_all_512",
+        "load_360Loc_data",
+    ),
+    "plus_loc360_single_256": _plus_loc360_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_single_256x512.py",
+        "data.loc360_dataloader_single_256",
+        "load_360Loc_single_256",
+    ),
+    "plus_loc360_double_512": _plus_loc360_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_double_512x1024.py",
+        "data.loc360_dataloader_512",
+        "load_360Loc_data_512",
+    ),
+    "plus_loc360_single_512": _plus_loc360_row(
+        "configs/OmniScene/cylindersplat_plus/cylindersplat_plus_loc360_single_512x1024.py",
+        "data.loc360_dataloader_single_512",
+        "load_360Loc_single_512",
+    ),
+}
+
+# ---------------------------------------------------------------------------
 # Resume rule (tools/resume.py): the names a weight transfer may leave missing
 # (in the model, not in the checkpoint) or extra (in the checkpoint, not in the
 # model). "prefix.*" matches every name starting with "prefix."; anything else

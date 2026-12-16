@@ -36,9 +36,17 @@ class DatasetMP3D(Dataset):
     def __init__(
         self,
         stage="train",
+        load_gt_depth=True,
+        fix_opengl_pose=False,
     ):
         super().__init__()
+        if not isinstance(load_gt_depth, bool):
+            raise ValueError(f"load_gt_depth must be a bool, got {load_gt_depth!r}")
+        if not isinstance(fix_opengl_pose, bool):
+            raise ValueError(f"fix_opengl_pose must be a bool, got {fix_opengl_pose!r}")
         self.stage = stage
+        self.load_gt_depth = bool(load_gt_depth)
+        self.fix_opengl_pose = bool(fix_opengl_pose)
         self.to_tensor = tf.ToTensor()
         # NOTE: update near & far; remember to DISABLE `apply_bounds_shim` in encoder
 
@@ -134,7 +142,7 @@ class DatasetMP3D(Dataset):
             rots.append(np.loadtxt(rot_path))
         trans = torch.tensor(np.array(trans))
         rots = torch.tensor(np.array(rots))
-        extrinsics = self.convert_poses(trans, rots)
+        extrinsics = self.convert_poses(trans, rots, fix_opengl_pose=self.fix_opengl_pose)
 
         intrinsics = torch.eye(3, dtype=torch.float32)
         fx, fy, cx, cy = 0.25, 0.5, 0.5, 0.5
@@ -171,20 +179,6 @@ class DatasetMP3D(Dataset):
         cube_image = np.stack(cube_image)
         cube_image = rearrange(cube_image, "v h w c -> v c h w")
 
-        # load mp3d gt depth
-        if data["name"] == "m3d":
-            depths_path_gt = [str(scene_path / v / "depth.png") for v in views]
-            context_depths_gt = [depths_path_gt[i] for i in context_indices]
-            target_depths_gt = [depths_path_gt[i] for i in target_indices]
-            context_depths_gt = self.convert_images(context_depths_gt)
-            target_depths_gt = self.convert_images(target_depths_gt)
-            context_depths_gt = context_depths_gt.float() / 1000.0
-            target_depths_gt = target_depths_gt.float() / 1000.0
-            context_depths_gt = context_depths_gt.clamp(min=0.0)
-            target_depths_gt = target_depths_gt.clamp(min=0.0)
-            context_mask_gt = (context_depths_gt > self.near) & (context_depths_gt < self.far)
-            target_mask_gt = (target_depths_gt > self.near) & (target_depths_gt < self.far)
-
         input_dict_pix = {
             "depth": context_depths,  # [B, 1, H, W]
             "depth_m": context_m_depths,  # [B, 1, H, W]
@@ -197,12 +191,6 @@ class DatasetMP3D(Dataset):
             "fy": torch.tensor([fy]),
             "rays_o": input_rays_o,
             "rays_d": input_rays_d,
-            "depth_gt": context_depths_gt
-            if data["name"] == "m3d"
-            else torch.zeros_like(context_depths),  # [B, 1, H, W]
-            "mask_gt": context_mask_gt
-            if data["name"] == "m3d"
-            else torch.zeros_like(context_depths, dtype=torch.bool),  # [B, 1, H, W] - 确保布尔类型一致
             "mono_image": mono_images,
             "cube_image": cube_image,
         }
@@ -219,11 +207,31 @@ class DatasetMP3D(Dataset):
             "fovy": output_fovys,
             "rays_o": output_rays_o,
             "rays_d": output_rays_d,
-            "depth_gt": target_depths_gt if data["name"] == "m3d" else torch.zeros_like(target_depths),  # [B, 1, H, W]
-            "mask_gt": target_mask_gt
-            if data["name"] == "m3d"
-            else torch.zeros_like(target_depths, dtype=torch.bool),  # [B, 1, H, W] - 确保布尔类型一致
         }
+
+        # Load MP3D GT depth only when load_gt_depth=True (strict zero-touch GT in 0-GT training).
+        if self.load_gt_depth:
+            if data["name"] == "m3d":
+                depths_path_gt = [str(scene_path / v / "depth.png") for v in views]
+                context_depths_gt = [depths_path_gt[i] for i in context_indices]
+                target_depths_gt = [depths_path_gt[i] for i in target_indices]
+                context_depths_gt = self.convert_images(context_depths_gt)
+                target_depths_gt = self.convert_images(target_depths_gt)
+                context_depths_gt = context_depths_gt.float() / 1000.0
+                target_depths_gt = target_depths_gt.float() / 1000.0
+                context_depths_gt = context_depths_gt.clamp(min=0.0)
+                target_depths_gt = target_depths_gt.clamp(min=0.0)
+                context_mask_gt = (context_depths_gt > self.near) & (context_depths_gt < self.far)
+                target_mask_gt = (target_depths_gt > self.near) & (target_depths_gt < self.far)
+            else:
+                context_depths_gt = torch.zeros_like(context_depths)
+                context_mask_gt = torch.zeros_like(context_depths, dtype=torch.bool)
+                target_depths_gt = torch.zeros_like(target_depths)
+                target_mask_gt = torch.zeros_like(target_depths, dtype=torch.bool)
+            input_dict_pix["depth_gt"] = context_depths_gt
+            input_dict_pix["mask_gt"] = context_mask_gt
+            output_dict["depth_gt"] = target_depths_gt
+            output_dict["mask_gt"] = target_mask_gt
 
         scene_name = str(data["name"]) + "_" + str(data["dis"])
         return {
@@ -238,13 +246,24 @@ class DatasetMP3D(Dataset):
         self,
         trans,
         rots,
+        fix_opengl_pose=None,
     ):  # extrinsics
+        if fix_opengl_pose is None:
+            fix_opengl_pose = getattr(self, "fix_opengl_pose", False)
+        if not isinstance(fix_opengl_pose, bool):
+            raise ValueError(f"fix_opengl_pose must be a bool, got {fix_opengl_pose!r}")
         b, _ = trans.shape
 
-        # Convert the extrinsics to a 4x4 OpenCV-style W2C matrix.
         c2w = repeat(torch.eye(4, dtype=torch.float32), "h w -> b h w", b=b).clone()
         c2w[:, :3, :3] = rots
-        c2w[:, :3, 3] = -trans
+        if fix_opengl_pose:
+            # Convert OpenGL c2w extrinsics to OpenCV camera convention via conjugation (c2c @ c2w @ c2c).
+            c2w[:, :3, 3] = trans
+            c2c = torch.diag(torch.tensor([1.0, -1.0, -1.0, 1.0], dtype=torch.float32))
+            c2w = c2c @ c2w @ c2c
+        else:
+            # Original CylinderSplat convention (preserved bitwise for legacy checkpoints).
+            c2w[:, :3, 3] = -trans
         return c2w
 
     def convert_images(
@@ -294,7 +313,7 @@ def worker_init_fn(worker_id: int) -> None:
     np.random.seed(int(torch.utils.data.get_worker_info().seed) % (2**32 - 1))
 
 
-def load_MP3D_data(batch_size, stage="train"):
+def load_MP3D_data(batch_size, stage="train", load_gt_depth=True, fix_opengl_pose=False):
     """
 
     Args:
@@ -302,7 +321,12 @@ def load_MP3D_data(batch_size, stage="train"):
         area: same | cross
     """
 
-    MP3D = DatasetMP3D(stage=stage)
+    ds_kwargs = {}
+    if load_gt_depth is not True:
+        ds_kwargs["load_gt_depth"] = load_gt_depth
+    if fix_opengl_pose is not False:
+        ds_kwargs["fix_opengl_pose"] = fix_opengl_pose
+    MP3D = DatasetMP3D(stage=stage, **ds_kwargs)
 
     if stage == "train":
         seed = 1234

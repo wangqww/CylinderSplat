@@ -33,6 +33,36 @@ SWITCHES = {
     "depth_valid_mask": (False, bool, ["model.depth_valid_mask"], "train: mask invalid prior depth in the depth loss"),
 }
 
+# Additional opt-in switches used by CylinderSplat+ (kept separate from SWITCHES so the
+# released switch table and default resolved dict remain unchanged for original configs).
+PLUS_SWITCHES = {
+    # Shuffle map-style training DataLoader (default False preserves the released sequential order).
+    "train_shuffle": (False, bool, [], "data: shuffle map-style training DataLoader"),
+    # Drop Gaussians with opacity < 1/255 before rasterising (the rasteriser never blends them).
+    "prune_invisible": (
+        False,
+        bool,
+        ["model.camera_args.prune_invisible"],
+        "model: skip Gaussians the rasteriser never blends",
+    ),
+    # Panorama horizontal circular padding + vertical zero padding on BackboneResnet conv layers.
+    "backbone_erp_convert": (
+        False,
+        bool,
+        ["model.backbone.erp_convert"],
+        "model: horizontal circular + vertical zero padding in BackboneResnet",
+    ),
+    # Lower LR for backbone + pixel branch with per-group OneCycle max_lr.
+    "pixel_branch_low_lr": (
+        False,
+        bool,
+        ["model.pixel_branch_low_lr"],
+        "train: lower LR for backbone + pixel branch with per-group OneCycle max_lr",
+    ),
+}
+
+ALL_SWITCHES = dict(SWITCHES, **PLUS_SWITCHES)
+
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("0", "false", "no", "off")
 
@@ -63,12 +93,12 @@ def parse_cli(pairs):
 
 
 def resolve(cfg, cli_pairs=None):
-    """Merge config `switches` and CLI overrides; return {name: value} for every switch."""
+    """Merge config `switches` and CLI overrides; return {name: value} for active switches."""
     requested = dict(cfg.get("switches", None) or {})
     requested.update(parse_cli(cli_pairs))
-    unknown = sorted(set(requested) - set(SWITCHES))
+    unknown = sorted(set(requested) - set(ALL_SWITCHES))
     if unknown:
-        raise ValueError(f"unknown switch(es) {unknown}; known: {sorted(SWITCHES)}")
+        raise ValueError(f"unknown switch(es) {unknown}; known: {sorted(ALL_SWITCHES)}")
     values = {name: spec[0] for name, spec in SWITCHES.items()}
     for name, raw in requested.items():
         values[name] = _parse_value(name, raw)
@@ -102,7 +132,7 @@ def apply(cfg, cli_pairs=None):
     """
     values = resolve(cfg, cli_pairs)
     for name, value in values.items():
-        default, _, paths, _ = SWITCHES[name]
+        default, _, paths, _ = ALL_SWITCHES[name]
         for path in paths:
             if value == default:
                 # A config dumped by an earlier run may already carry the switch; make it agree
@@ -144,4 +174,4 @@ def _check_supported(cfg, dotted):
 
 
 def non_default(values):
-    return {k: v for k, v in values.items() if v != SWITCHES[k][0]}
+    return {k: v for k, v in values.items() if v != ALL_SWITCHES[k][0]}

@@ -43,19 +43,34 @@ REPO_ROOT = osp.dirname(osp.abspath(__file__))
 # --run-id NAME writes to <runs root>/NAME (the same root as train.py).
 RUNS_ROOT = os.environ.get("CYLINDERSPLAT_RUNS_ROOT", osp.join(REPO_ROOT, "workdirs"))
 _RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-TRAIN_ONLY_SWITCHES = ("ddp_forward", "loc360_interleave", "depth_valid_mask")
+# Switches that only change training; prune_invisible and backbone_erp_convert change the
+# forward pass and stay active during evaluation.
+TRAIN_ONLY_SWITCHES = (
+    "ddp_forward",
+    "loc360_interleave",
+    "depth_valid_mask",
+    "train_shuffle",
+    "pixel_branch_low_lr",
+)
 
 
-def load_eval_entries():
+def _load_eval_entries_module():
     # Loaded by path: `configs` is not a package and must not be shadowed by one on sys.path.
     path = osp.join(REPO_ROOT, "configs", "eval_entries.py")
     spec = importlib.util.spec_from_file_location("cylindersplat_eval_entries", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.EVAL_ENTRIES
+    return module
 
 
-EVAL_ENTRIES = load_eval_entries()
+def load_eval_entries():
+    return _load_eval_entries_module().EVAL_ENTRIES
+
+
+_EVAL_ENTRIES_MODULE = _load_eval_entries_module()
+EVAL_ENTRIES = _EVAL_ENTRIES_MODULE.EVAL_ENTRIES
+PLUS_EVAL_ENTRIES = getattr(_EVAL_ENTRIES_MODULE, "PLUS_EVAL_ENTRIES", {})
+ALL_EVAL_ENTRIES = dict(EVAL_ENTRIES, **PLUS_EVAL_ENTRIES)
 KNOWN_METRICS = (
     "psnr",
     "wspsnr",
@@ -71,6 +86,10 @@ KNOWN_METRICS = (
     "depthsim",
 )
 DEPTH_METRICS = ("abs", "silog", "rmse", "delta1", "delta2", "delta3", "depthsim")
+# Masked GT-depth metrics whose formulas depend on `real_mask_gt` (frames with mask.sum() == 0
+# are excluded from both numerator and denominator during sample-weighted aggregation).
+MASKED_DEPTH_METRICS = ("abs", "silog", "rmse", "delta1", "delta2", "delta3")
+MASKED_DEPTH_EXTRA_METRICS = tuple(f"{k}_aligned" for k in MASKED_DEPTH_METRICS if k != "silog")
 _LABEL_RE = re.compile(r"(\w+): [%{]")
 
 
@@ -184,6 +203,15 @@ def depth_metrics(pred_depths_aligned, pred_depths, real_gt_depths, real_mask_gt
     }
 
 
+def depth_valid_mask(gts):
+    """Per-view GT depth validity mask [B, V] bool (True iff `mask_gt` has >= 1 valid pixel)."""
+    mask_gt = gts.get("mask_gt") if isinstance(gts, dict) else None
+    if mask_gt is None:
+        return None
+    m = mask_gt.squeeze(2) if mask_gt.ndim == 5 and mask_gt.shape[2] == 1 else mask_gt
+    return m.bool().flatten(-2).any(dim=-1)
+
+
 def median_align_depths(pred_depths, real_gt_depths, real_mask_gt):
     """Per-view median scale alignment (--align-depth)."""
     pred_depths_aligned = pred_depths.clone()
@@ -264,13 +292,40 @@ def _device_index(t):
     return 0 if index is None else index
 
 
+def _to_tensor(val, device=None):
+    if isinstance(val, torch.Tensor):
+        return val.detach().to(dtype=torch.float64)
+    return torch.tensor(float(val), dtype=torch.float64, device=device)
+
+
+def _per_sample_metric(t, bs, valid_mask=None):
+    """Per-sample mean [B] and per-sample validity [B] bool from a [B, V] or [B*V] metric tensor."""
+    t2d = t.reshape(bs, -1)
+    if valid_mask is None:
+        return t2d.mean(dim=1), torch.ones(bs, dtype=torch.bool, device=t2d.device)
+    vm = valid_mask.reshape(bs, -1).to(device=t2d.device, dtype=t2d.dtype)
+    view_cnt = vm.sum(dim=1)
+    sample_valid = view_cnt > 0
+    vals = torch.where(
+        sample_valid,
+        (t2d * vm).sum(dim=1) / view_cnt.clamp(min=1.0),
+        torch.zeros_like(view_cnt),
+    )
+    return vals, sample_valid
+
+
 def _mean_records(res, names):
-    # Per-scene aggregation: Python-float sums in dataset order / count.
+    # Per-scene aggregation: Python-float sums over valid (non-None) samples in dataset order / valid count.
     sums = {k: 0 for k in names}
+    counts = {k: 0 for k in names}
     for m in res:
         for k in names:
-            sums[k] = sums[k] + m[k].item()
-    return {k: sums[k] / len(res) for k in names}
+            v = m[k]
+            if v is None:
+                continue
+            sums[k] = sums[k] + (v.item() if isinstance(v, torch.Tensor) else float(v))
+            counts[k] += 1
+    return {k: (sums[k] / counts[k] if counts[k] > 0 else 0.0) for k in names}
 
 
 def _extra_line(prefix, values):
@@ -282,30 +337,107 @@ class EvalAggregator:
 
     Per-scene records are collected for every sample whether or not images are
     saved. `views` (--novel-only) selects target views per sample before any
-    averaging.
+    averaging. When `sample_weighted=True` (CylinderSplat+ rows), totals use
+    exact sample-weighted means and masked GT-depth metrics exclude empty-mask
+    frames (`mask_gt.sum() == 0`, e.g. Replica / Residential) from both
+    numerator and denominator; when `sample_weighted=False` (default for
+    original rows), exact original unweighted batch-mean aggregation is kept.
     """
 
-    def __init__(self, entry, views=None, log=print):
+    def __init__(self, entry, views=None, log=print, sample_weighted=None):
         self.entry = entry
         self.views = None if views is None else tuple(views)
         self.log = log
+        self.sample_weighted = (
+            bool(entry.get("sample_weighted", False)) if sample_weighted is None else bool(sample_weighted)
+        )
         self.totals = {k: 0.0 for k in entry["batch_metrics"]}
+        self.counts = {k: 0 for k in entry["batch_metrics"]}
         self.extra_totals = {}
+        self.extra_counts = {}
+        self.num_samples = 0
+        self.depth_valid_samples = 0
+        self._device = None
         keys = entry["scene_keys"]
         self.scene_res = None if keys is None else {s: [] for s in keys}
         self.extra_scene_res = None if keys is None else {s: [] for s in keys}
+        self.scene_depth_valid = None if keys is None else {s: 0 for s in keys}
 
-    def add_batch(self, i_iter, bs, bv, extra=None, scenes=None, device_index=0):
+    def add_batch(self, i_iter, bs, bv, extra=None, scenes=None, device_index=0, depth_valid=None):
         entry = self.entry
         extra = extra or {}
+        if not self.sample_weighted:
+            if self.views is not None:
+                bv = {k: select_views(t, bs, self.views) for k, t in bv.items()}
+                extra = {k: select_views(t, bs, self.views) for k, t in extra.items()}
+            means = {k: bv[k].mean() for k in entry["batch_metrics"]}
+            for k in entry["batch_metrics"]:
+                self.totals[k] += means[k]
+            for k, t in extra.items():
+                self.extra_totals[k] = self.extra_totals.get(k, 0.0) + t.mean()
+            self.log(entry["batch_line"] % ((i_iter, device_index) + tuple(means[k] for k in entry["batch_metrics"])))
+            if self.scene_res is None:
+                return
+            for b in range(bs):
+                scene_name = scenes[b]
+                if scene_name not in self.scene_res:
+                    raise KeyError(
+                        f"scene {scene_name!r} is not a scene key of this dataset: {sorted(self.scene_res)}"
+                    )
+                self.scene_res[scene_name].append({k: bv[k][b].mean() for k in entry["scene_metrics"]})
+                if extra:
+                    self.extra_scene_res[scene_name].append({k: t[b].mean() for k, t in extra.items()})
+            return
+
+        if self._device is None and bv:
+            first_t = next(iter(bv.values()))
+            if isinstance(first_t, torch.Tensor):
+                self._device = first_t.device
         if self.views is not None:
             bv = {k: select_views(t, bs, self.views) for k, t in bv.items()}
             extra = {k: select_views(t, bs, self.views) for k, t in extra.items()}
-        means = {k: bv[k].mean() for k in entry["batch_metrics"]}
+            if depth_valid is not None:
+                depth_valid = select_views(depth_valid, bs, self.views)
+
+        per_sample = {}
+        means = {}
         for k in entry["batch_metrics"]:
-            self.totals[k] += means[k]
+            vm = depth_valid if (depth_valid is not None and k in MASKED_DEPTH_METRICS) else None
+            vals_b, valid_b = _per_sample_metric(bv[k], bs, vm)
+            per_sample[k] = (vals_b, valid_b)
+            n_valid = int(valid_b.sum().item())
+            if n_valid > 0:
+                valid_vals = vals_b[valid_b]
+                means[k] = valid_vals.mean()
+                self.totals[k] = self.totals[k] + valid_vals.double().sum()
+                self.counts[k] = self.counts[k] + n_valid
+            else:
+                means[k] = vals_b.new_tensor(0.0)
+
+        extra_per_sample = {}
         for k, t in extra.items():
-            self.extra_totals[k] = self.extra_totals.get(k, 0.0) + t.mean()
+            vm = depth_valid if (depth_valid is not None and k in MASKED_DEPTH_EXTRA_METRICS) else None
+            vals_b, valid_b = _per_sample_metric(t, bs, vm)
+            extra_per_sample[k] = (vals_b, valid_b)
+            n_valid = int(valid_b.sum().item())
+            if k not in self.extra_totals:
+                self.extra_totals[k] = 0.0
+                self.extra_counts[k] = 0
+            if n_valid > 0:
+                self.extra_totals[k] = self.extra_totals[k] + vals_b[valid_b].double().sum()
+                self.extra_counts[k] = self.extra_counts[k] + n_valid
+
+        self.num_samples += bs
+        if entry["depth_metrics"]:
+            sample_has_depth = (
+                depth_valid.reshape(bs, -1).any(dim=1)
+                if depth_valid is not None
+                else torch.ones(bs, dtype=torch.bool)
+            )
+            self.depth_valid_samples += int(sample_has_depth.sum().item())
+        else:
+            sample_has_depth = None
+
         self.log(entry["batch_line"] % ((i_iter, device_index) + tuple(means[k] for k in entry["batch_metrics"])))
         if self.scene_res is None:
             return
@@ -313,12 +445,18 @@ class EvalAggregator:
             scene_name = scenes[b]
             if scene_name not in self.scene_res:
                 raise KeyError(f"scene {scene_name!r} is not a scene key of this dataset: {sorted(self.scene_res)}")
-            self.scene_res[scene_name].append({k: bv[k][b].mean() for k in entry["scene_metrics"]})
+            self.scene_res[scene_name].append(
+                {k: (per_sample[k][0][b] if bool(per_sample[k][1][b].item()) else None) for k in entry["scene_metrics"]}
+            )
             if extra:
-                self.extra_scene_res[scene_name].append({k: t[b].mean() for k, t in extra.items()})
+                self.extra_scene_res[scene_name].append(
+                    {k: (extra_per_sample[k][0][b] if bool(extra_per_sample[k][1][b].item()) else None) for k in extra}
+                )
+            if sample_has_depth is not None and bool(sample_has_depth[b].item()):
+                self.scene_depth_valid[scene_name] += 1
 
     def log_scenes(self):
-        """Log one line per scene key; return {scene: {num_samples, metrics, line[, extra]}}."""
+        """Log one line per scene key; return {scene: {num_samples, metrics, line[, depth_valid_samples, extra]}}."""
         rows = {}
         if self.scene_res is None:
             return rows
@@ -328,11 +466,15 @@ class EvalAggregator:
             if len(res) == 0:
                 self.log(" {} no samples".format(s))
                 rows[s] = {"num_samples": 0}
+                if self.sample_weighted and self.entry["depth_metrics"]:
+                    rows[s]["depth_valid_samples"] = 0
                 continue
             values = _mean_records(res, names)
             line = self.entry["scene_line"].format(s, *[values[k] for k in names])
             self.log(line)
             rows[s] = {"num_samples": len(res), "metrics": values, "line": line}
+            if self.sample_weighted and self.entry["depth_metrics"]:
+                rows[s]["depth_valid_samples"] = self.scene_depth_valid[s]
             if self.extra_scene_res[s]:
                 extra = _mean_records(self.extra_scene_res[s], list(self.extra_scene_res[s][0]))
                 self.log(_extra_line(" {} extra ".format(s), extra))
@@ -340,17 +482,43 @@ class EvalAggregator:
         return rows
 
     def log_totals(self, gather, num_batches, time_s):
-        """The Total line: batch means summed, gathered, divided by the batch count."""
+        """The Total line: batch means (original rows) or exact sample-weighted means (plus rows)."""
         entry = self.entry
-        totals = {k: gather(self.totals[k]).mean() for k in entry["batch_metrics"]}
-        extra = {k: gather(v).mean() for k, v in self.extra_totals.items()}
+        if not self.sample_weighted:
+            totals = {k: gather(self.totals[k]).mean() for k in entry["batch_metrics"]}
+            extra = {k: gather(v).mean() for k, v in self.extra_totals.items()}
+            time_e = time.time()
+            values = {k: totals[k].item() / num_batches for k in entry["batch_metrics"]}
+            line = entry["total_line"].format(int(time_e - time_s), *[values[k] for k in entry["total_metrics"]])
+            self.log(line)
+            result = {"num_batches": num_batches, "metrics": values, "line": line}
+            if extra:
+                result["extra"] = {k: v.item() / num_batches for k, v in extra.items()}
+                self.log(_extra_line("Extra totals: ", result["extra"]))
+            return result
+
+        device = self._device
+        values = {}
+        for k in entry["batch_metrics"]:
+            total_sum = gather(_to_tensor(self.totals[k], device)).sum().item()
+            total_cnt = gather(_to_tensor(self.counts[k], device)).sum().item()
+            values[k] = (total_sum / total_cnt) if total_cnt > 0.0 else 0.0
+        extra_values = {}
+        for k, v in self.extra_totals.items():
+            total_sum = gather(_to_tensor(v, device)).sum().item()
+            total_cnt = gather(_to_tensor(self.extra_counts[k], device)).sum().item()
+            extra_values[k] = (total_sum / total_cnt) if total_cnt > 0.0 else 0.0
+        total_samples = int(round(gather(_to_tensor(self.num_samples, device)).sum().item()))
         time_e = time.time()
-        values = {k: totals[k].item() / num_batches for k in entry["batch_metrics"]}
         line = entry["total_line"].format(int(time_e - time_s), *[values[k] for k in entry["total_metrics"]])
         self.log(line)
-        result = {"num_batches": num_batches, "metrics": values, "line": line}
-        if extra:
-            result["extra"] = {k: v.item() / num_batches for k, v in extra.items()}
+        result = {"num_batches": num_batches, "num_samples": total_samples, "metrics": values, "line": line}
+        if entry["depth_metrics"]:
+            result["depth_valid_samples"] = int(
+                round(gather(_to_tensor(self.depth_valid_samples, device)).sum().item())
+            )
+        if extra_values:
+            result["extra"] = extra_values
             self.log(_extra_line("Extra totals: ", result["extra"]))
         return result
 
@@ -491,13 +659,18 @@ def evaluate_loop(
     align_depth=False,
     fast_ssim=False,
     num_batches=None,
+    sample_weighted=None,
 ):
     """Run forward_test over the loader and log the per-batch, per-scene and Total lines.
 
     `gather` is accelerator.gather_for_metrics; `num_batches` defaults to
-    len(val_dataloader), the divisor of the Total line.
+    len(val_dataloader), the divisor of the Total line (or recorded count when
+    `sample_weighted=True`).
     """
-    agg = EvalAggregator(entry, views=views, log=log)
+    use_sample_weighted = (
+        bool(entry.get("sample_weighted", False)) if sample_weighted is None else bool(sample_weighted)
+    )
+    agg = EvalAggregator(entry, views=views, log=log, sample_weighted=use_sample_weighted)
     wspsnr_calculator = WSPSNR()
     time_s = time.time()
     with torch.no_grad():
@@ -508,8 +681,17 @@ def evaluate_loop(
             bv, extra = compute_batch_metrics(
                 entry, preds, gts, wspsnr_calculator, align_depth=align_depth, fast_ssim=fast_ssim
             )
+            depth_valid = depth_valid_mask(gts) if (use_sample_weighted and entry["depth_metrics"]) else None
             batch_scenes = None if entry["scene_keys"] is None else [batch["scene"][b] for b in range(bs)]
-            agg.add_batch(i_iter, bs, bv, extra, batch_scenes, device_index=_device_index(preds["img"]))
+            agg.add_batch(
+                i_iter,
+                bs,
+                bv,
+                extra,
+                batch_scenes,
+                device_index=_device_index(preds["img"]),
+                depth_valid=depth_valid,
+            )
             if save_vis or save_ply:
                 save_outputs(entry, vis_dir, i_iter, batch, preds, gts, save_vis, save_ply)
 
@@ -737,7 +919,7 @@ def main(args):
     import warnings
 
     warnings.filterwarnings("ignore")
-    entry = EVAL_ENTRIES[args.dataset]
+    entry = ALL_EVAL_ENTRIES[args.dataset]
     check_entry(args.dataset, entry)
     if args.align_depth and not entry["depth_metrics"]:
         sys.exit(f"error: --align-depth needs GT depth; dataset {args.dataset} has none")
@@ -837,6 +1019,9 @@ def main(args):
     os.chdir(REPO_ROOT)
     from builder import builder as model_builder
 
+    if isinstance(cfg.model, dict) and "pansplat_ckpt" in cfg.model:
+        cfg.model["pansplat_ckpt"] = None
+
     my_model = model_builder.build(cfg.model).to(accelerator.device)
     if entry["summary"] == "n_params":
         n_parameters = sum(p.numel() for p in my_model.parameters() if p.requires_grad)
@@ -849,7 +1034,8 @@ def main(args):
     cv2.ocl.setUseOpenCL(False)
     loader_module, loader_fn = entry["loader"]
     load_data = getattr(importlib.import_module(loader_module), loader_fn)
-    val_dataloader = load_data(dataset_config[entry["batch_size_key"]], stage=entry["stage"])
+    loader_kwargs = dict(entry.get("loader_kwargs") or {})
+    val_dataloader = load_data(dataset_config[entry["batch_size_key"]], stage=entry["stage"], **loader_kwargs)
     if len(val_dataloader) == 0:
         sys.exit(f"error: the {args.dataset} loader is empty (data roots missing?)")
 
@@ -866,6 +1052,10 @@ def main(args):
         os.makedirs(vis_dir, exist_ok=True)
 
     # Evaluation
+    use_sample_weighted = bool(
+        entry.get("sample_weighted", False)
+        or (isinstance(cfg.model, dict) and cfg.model.get("type") == "OmniGaussianCylTriPlane")
+    )
     results = evaluate_loop(
         entry,
         my_model,
@@ -878,6 +1068,7 @@ def main(args):
         vis_dir=vis_dir,
         align_depth=args.align_depth,
         fast_ssim=args.fast_ssim,
+        sample_weighted=use_sample_weighted,
     )
 
     record = {
@@ -916,7 +1107,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--dataset",
         required=True,
-        choices=sorted(EVAL_ENTRIES),
+        choices=sorted(ALL_EVAL_ENTRIES),
         help="row of configs/eval_entries.py (loader, split, scene keys, metrics)",
     )
     parser.add_argument("--py-config", required=True, help="model config the checkpoint was trained with")
@@ -940,7 +1131,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--save-ply",
         action="store_true",
-        help="write one PLY per sample (overrides cfg.eval_args); refused for loc360_double_256",
+        help="write one PLY per sample (overrides cfg.eval_args); refused for 360Loc datasets",
     )
     parser.add_argument(
         "--novel-only",
@@ -963,7 +1154,7 @@ def parse_args(argv=None):
         default=[],
         metavar="NAME=VALUE",
         help="behaviour switch (tools/switches.py), repeatable; overrides the config "
-        "(the current switches only affect training)",
+        "(prune_invisible and backbone_erp_convert stay active at evaluation; the other switches only affect training)",
     )
     parser.add_argument(
         "--strict-load",

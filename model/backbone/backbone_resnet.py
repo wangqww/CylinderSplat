@@ -183,6 +183,7 @@ class BackboneResnetCfg:
 @MODELS.register_module()
 class BackboneResnet(Backbone[BackboneResnetCfg]):
     model: ResNet
+    erp_convert: bool = False
 
     def __init__(
         self,
@@ -191,11 +192,13 @@ class BackboneResnet(Backbone[BackboneResnetCfg]):
         ffn_dim_expansion=4,
         no_cross_attn=False,
         num_head=1,
+        erp_convert: bool = False,
     ) -> None:
         super().__init__()
         self.feature_channels = feature_channels
         # Table 3: w/o cross-view attention
         self.no_cross_attn = no_cross_attn
+        self.erp_convert = bool(erp_convert)
         # Table B: w/ Epipolar Transformer
 
         self.encoder = FPNEncoder(feat_chs=feature_channels[::-1])
@@ -208,6 +211,19 @@ class BackboneResnet(Backbone[BackboneResnetCfg]):
             ffn_dim_expansion=ffn_dim_expansion,
             no_cross_attn=no_cross_attn,
         )
+
+        if self.erp_convert:
+            # convert_module.get_new_layer does not forward `groups`, so require groups == 1.
+            for sub_name, sub_module in (("encoder", self.encoder), ("decoder", self.decoder)):
+                for mod_name, mod in sub_module.named_modules():
+                    if isinstance(mod, nn.Conv2d) and mod.groups != 1:
+                        raise AssertionError(
+                            f"erp_convert requires Conv2d groups == 1, got groups={mod.groups} at {sub_name}.{mod_name}"
+                        )
+            from ..unifuse.networks.convert_module import erp_convert as _erp_convert
+
+            self.encoder = _erp_convert(self.encoder)
+            self.decoder = _erp_convert(self.decoder)
 
     def normalize_images(self, images):
         """Normalize image to match the pretrained GMFlow backbone.
