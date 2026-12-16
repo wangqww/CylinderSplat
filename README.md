@@ -364,12 +364,14 @@ setting:
 - **360Loc (`atrium`, `n=500`, `V=2`):** context views `[0, 3]`, scored over **all four frames `[0, 1, 2, 3]`** unless
   `--novel-only` restricts scoring to the two interior novel views `[1, 2]`.
 
-By contrast, upstream **PanSplat** (`chengzhag/PanSplat`, `src/dataset/dataset_mp3d.py`) evaluates MP3D strictly on the
-held-out novel view **`target_indices = [1]`** (and 360Loc on interior novel frames). Because reconstructing input views
-is substantially easier than synthesising unseen views, **all-views (`[0, 1, 2]`) and novel-only (`[1]`) metrics are not
-directly comparable**. For strict novel-view comparisons against PanSplat and other baselines, pass **`--novel-only`**
-to `evaluate.py` (enabled by default in `scripts/reproduce_plus.sh`). Both `--novel-only` and `All-views` numbers are
-reported for CylinderSplat+ below.
+By contrast, upstream **PanSplat** (`chengzhag/PanSplat`) uses different default target sets on the two benchmarks:
+on **MP3D** (`src/dataset/dataset_mp3d.py`), it evaluates strictly on the held-out novel view **`target_indices = [1]`**
+(matching `--novel-only`), whereas on **360Loc** (`src/dataset/view_sampler/view_sampler_bounded.py`), it defaults to
+all four frames **`[0, 1, 2, 3]`** (matching `--all-views`, `n=500`; see [`baselines/README.md`](baselines/README.md#3-pansplat-mit)
+for the 1-line edit to restrict 360Loc to interior novel views `[1, 2]`). Because reconstructing input views is
+substantially easier than synthesising unseen views, **all-views and novel-only metrics are not directly comparable**.
+For strict novel-view comparisons, pass **`--novel-only`** to `evaluate.py` (enabled by default in
+`scripts/reproduce_plus.sh`). Both `--novel-only` and `All-views` numbers are reported for CylinderSplat+ below.
 
 ---
 
@@ -479,9 +481,9 @@ comparison guide covering all three baselines:
 
 | Baseline | Upstream Repo & License | Weights & Hosting | Key Setup Detail |
 |---|---|---|---|
-| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT; adapted in [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene)) | Our retrained MIT `160×320` MP3D & 360Loc weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) (`checkpoints/baselines/omniscene_*`) | Panoramic `160×320` adaptation (`V=2`) |
-| **Splatter360** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (no license file — not mirrored) | Official upstream `hm3d.ckpt` (`512×1024`) linked directly from upstream README | Zero-shot MP3D with 4-view input (`context_indices=[0, 1, 1, 2]`; see protocol note) |
-| **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT) | Official `512×1024` (`nvpl49ge`, `ls933m5x`) linked upstream + our MIT `256×512` MP3D weight on HF (`checkpoints/baselines/pansplat_mp3d_256x512/last.ckpt`) | Upstream MP3D evaluates strict novel-only `[1]` vs. all-views `[0, 1, 2]` |
+| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT; adapted in [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) `panoramic-baseline`) | Our retrained MIT `160×320` MP3D & 360Loc weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) (`checkpoints/baselines/omniscene_*`) | Panoramic `160×320` adaptation (`V=2`, supports `--novel-only` and `--save-vis`) |
+| **Splatter360** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (no license file — not mirrored) | Official upstream 2-view `hm3d.ckpt` (`512×1024`) linked directly from upstream README | Upstream ships HM3D/Replica loaders (`num_context_views=2`); earlier local `Splatter360*` checkpoints are no longer archived |
+| **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT, unmodified upstream) | Official `512×1024` (`nvpl49ge`, `ls933m5x`) linked upstream + our MIT `256×512` MP3D weight on HF (`checkpoints/baselines/pansplat_mp3d_256x512/last.ckpt`, `993/993`) | Upstream defaults: MP3D novel-only `[1]` (`--novel-only`); 360Loc All-4 `[0, 1, 2, 3]` (`--all-views`, 1-line edit for `[1, 2]`) |
 
 ---
 
