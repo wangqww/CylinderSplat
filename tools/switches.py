@@ -146,10 +146,22 @@ def apply(cfg, cli_pairs=None):
     return values
 
 
+_OPTIONAL_MMDET_DEPS = frozenset({"mmdet3d", "mmdet", "mmcv"})
+
+
+def _is_optional_mmdet_missing(exc: ModuleNotFoundError) -> bool:
+    return (exc.name or "").split(".", 1)[0] in _OPTIONAL_MMDET_DEPS
+
+
 def _registered_class(type_name):
     """The class registered under `type_name`, or None if the registry does not know it."""
     import builder.builder  # noqa: F401  (registers every model class)
-    from mmdet3d.registry import MODELS
+    try:
+        from mmdet3d.registry import MODELS
+    except ModuleNotFoundError as exc:
+        if not _is_optional_mmdet_missing(exc):
+            raise
+        from mmengine.registry import MODELS
 
     return MODELS.get(type_name)
 

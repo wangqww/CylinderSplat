@@ -1,9 +1,10 @@
-# CylinderSplat+ (V=2, Matterport3D 512x1024)
+# CylinderSplat+ (V=2, Matterport3D 512x1024, coarse_hw=(128, 256))
 # - Pretrained BackboneResnet (erp_convert=True, loaded from CYLINDERSPLAT_PANSPLAT_CKPT when training from scratch)
 # - Unified 100m cylindrical tri-plane geometry (rho in [0.5, 100.0]m, r0=2.5, z0=2.5, u_r=(0.03, 0.975), u_z=(0.05, 0.95), bg_depth_cap=3.0)
+# - Upgraded Stage A coarse ray grid coarse_hw=(128, 256) (matching f4 resolution, 2x upsample to fine_hw=(256, 512), 488/488 compatible)
 # - Zero GT depth supervision: log-space 41-point self-calibration (s in [0.40, 1.80], d_max=60m, w_cons_floor=0.15)
 #   + unik3d_v2 deadzone loss (0.12, clamp_near=True, sup_c_floor=0.20) + deadzone structural PCC (w_rd_pcc=0.025, dz=0.08)
-# - Entry plus_mp3d_double_512: 8 epochs, bs=3/GPU, B_global=12 (4 GPUs), lr=6.124e-4 -> 13336 steps
+# - Entry plus_mp3d_double_512: 18 epochs, bs=4/GPU, B_global=16 (4 GPUs), lr=7.071e-4 -> 22500 steps
 # NOTE: _base_ MUST appear BEFORE `import os` for mmengine 0.10.7 compatibility.
 _base_ = [
     "../_base_/optimizer.py",
@@ -15,17 +16,17 @@ import os
 exp_name = "cylindersplat_plus_mp3d_double_512x1024"
 output_dir = "workdirs"
 
-lr = 6.124e-4
+lr = 7.071e-4
 weight_decay = 0.01
 grad_max_norm = 0.5
 print_freq = 10
-save_freq = 1667
-val_freq = 1667
-max_epochs = 8
+save_freq = 2500
+val_freq = 2500
+max_epochs = 18
 save_epoch_freq = -1
 
-# 8 ep * 1667 steps/ep at B_global=12 (4 GPUs x bs=3), passed as iter_end for unik3d_v2 cosine curriculum
-max_train_steps = 13336
+# 18 ep * 1250 steps/ep at B_global=16 (4 GPUs x bs=4), passed as iter_end for unik3d_v2 cosine curriculum
+max_train_steps = 22500
 mixed_precision = "bf16"
 gradient_accumulation_steps = 1
 resume_from = False
@@ -39,7 +40,7 @@ dataset_params = dict(
     dataset_name="nuScenesDataset",
     seed=seed,
     resolution=resolution,
-    batch_size_train=3,
+    batch_size_train=4,
     batch_size_val=1,
     batch_size_test=1,
     num_workers=32,
@@ -86,6 +87,7 @@ model = dict(
     ),
     pansplat_ckpt=os.environ.get("CYLINDERSPLAT_PANSPLAT_CKPT", ""),
     surf_hw=(512, 1024),
+    coarse_hw=(128, 256),
     rho_min=0.5,
     rho_max=100.0,
     r0=2.5,

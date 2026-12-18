@@ -14,7 +14,7 @@ We follow strict upstream license hygiene:
 
 | Method | Upstream Repo & License | Code / Adaptation | Checkpoints & Resolution | Target-View Protocol |
 |---|---|---|---|---|
-| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT) | [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) (`panoramic-baseline` branch) | Our retrained MIT `160×320` weights on HF `eacsai/CylinderSplat` (`MP3D`, `360Loc`) | Two-view (`V=2`, `160×320`): default all-views (`[0, 1, 2]` / `[0, 1, 2, 3]`) or `--novel-only` (`[1]` / `[1, 2]`) |
+| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT) | [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) (`panoramic-baseline` branch) | Our retrained MIT `160×320`, `256×512` & `512×1024` weights on HF `eacsai/CylinderSplat` (`MP3D`, `360Loc`) | Two-view (`V=2`): default all-views (`[0, 1, 2]` / `[0, 1, 2, 3]`) or `--novel-only` (`[1]` / `[1, 2]`) |
 | **Splatter360** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (No license file) | Upstream repo only (not mirrored) | Official upstream 2-view `hm3d.ckpt` (`512×1024`, HM3D / Replica) | Upstream `num_context_views=2` on HM3D/Replica (no PanoGRF/MP3D or 360Loc loader upstream) |
 | **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT) | Unmodified upstream repo (`256×512` & `512×1024`) | Official `512×1024` (`nvpl49ge`, `ls933m5x`) + our retrained MIT `256×512` MP3D on HF `eacsai/CylinderSplat` | Upstream MP3D default: novel-only `[1]`; upstream 360Loc default: All-4 `[0, 1, 2, 3]` (1-line edit for `[1, 2]`) |
 
@@ -22,20 +22,24 @@ We follow strict upstream license hygiene:
 
 ## 1. Omni-Scene\* (MIT)
 
-**Upstream credit.** Omni-Scene was developed by Dongxu Wei, Zhiqi Li, and Peidong Liu ([`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene), MIT License). Because the original repository targets multi-camera perspective driving scenes (nuScenes), **Omni-Scene\*** denotes our panoramic adaptation trained at `160×320` equirectangular resolution.
+**Upstream credit.** Omni-Scene was developed by Dongxu Wei, Zhiqi Li, and Peidong Liu ([`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene), MIT License). Because the original repository targets multi-camera perspective driving scenes (nuScenes), **Omni-Scene\*** denotes our panoramic adaptation trained at `160×320`, `256×512`, and `512×1024` equirectangular resolution.
 
-**Panoramic adaptation branch.** Our MIT-licensed panoramic adaptation lives on the [`panoramic-baseline`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) branch of [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene) (commit [`a6f4532`](https://github.com/eacsai/Omni-Scene/commit/a6f453292fb9479fcbbd93e3b63477069ccd27d8)). It adapts Omni-Scene's Cartesian volume + pixel branches to equirectangular panoramas (`configs/OmniScene/omni_gs_160x320_mp3d.py`, `configs/OmniScene/omni_gs_160x320_360Loc.py`, `evaluate_mp3d_double.py`, and `evaluate_360Loc_double.py`) with strict `769/769` checkpoint loading, portable CLI flags (`--ckpt`, `--data-root`, `--output-dir`, `--save-vis`, `--novel-only`, `--times-per-scene`), and per-view PNG exports.
+**Panoramic adaptation branch.** Our MIT-licensed panoramic adaptation lives on the [`panoramic-baseline`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) branch of [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene) (commit [`9d3a5bf`](https://github.com/eacsai/Omni-Scene/commit/9d3a5bff458a84cf71bb068748feba4bd1d1d810)). It adapts Omni-Scene's Cartesian volume + pixel branches to equirectangular panoramas across all three resolutions (`configs/OmniScene/omni_gs_{160x320,256x512,512x1024}_{mp3d,360Loc}.py`, `train_mp3d_double.py`, `train_360Loc_double.py`, `evaluate_mp3d_double.py`, and `evaluate_360Loc_double.py`) with strict `769/769` checkpoint loading, portable CLI flags (`--ckpt`, `--data-root`, `--output-dir`, `--save-vis`, `--novel-only`, `--times-per-scene`), and per-view PNG exports.
 
 **Released MIT checkpoints on Hugging Face (`eacsai/CylinderSplat`).**
 
 | Checkpoint path in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) | Dataset & Resolution | Step | Size |
 |---|---|---|---|
 | [`checkpoints/baselines/omniscene_mp3d_160x320/model.safetensors`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/omniscene_mp3d_160x320/model.safetensors) | MP3D / Replica / Residential (`V=2`, `160×320`) | 27000 | 371 MB |
+| [`checkpoints/baselines/omniscene_mp3d_256x512/model.safetensors`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/omniscene_mp3d_256x512/model.safetensors) | MP3D / Replica / Residential (`V=2`, `256×512`) | 12500 | 371 MB |
+| [`checkpoints/baselines/omniscene_mp3d_512x1024/model.safetensors`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/omniscene_mp3d_512x1024/model.safetensors) | MP3D / Replica / Residential (`V=2`, `512×1024`) | 10000 | 371 MB |
 | [`checkpoints/baselines/omniscene_loc360_160x320/model.safetensors`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/omniscene_loc360_160x320/model.safetensors) | 360Loc (`V=2`, `160×320`, fine-tuned from MP3D) | 21000 | 371 MB |
+| [`checkpoints/baselines/omniscene_loc360_256x512/model.safetensors`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/omniscene_loc360_256x512/model.safetensors) | 360Loc (`V=2`, `256×512`, fine-tuned from MP3D `256×512`) | 10840 | 371 MB |
+| [`checkpoints/baselines/omniscene_loc360_512x1024/model.safetensors`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/omniscene_loc360_512x1024/model.safetensors) | 360Loc (`V=2`, `512×1024`, fine-tuned from MP3D `512×1024`) | 16250 | 371 MB |
 
 Checksums are listed in [`SHA256SUMS`](https://huggingface.co/datasets/eacsai/CylinderSplat/blob/main/SHA256SUMS).
 
-**Download & evaluation.** The Omni-Scene\* pixel branch reads precomputed UniK3D metric depth (`depth_metric.npy`, `depth_conf.npy`) as context input and computes PCC against `depth_anywhere.png`, so extract both the `*_images.tar` and `*_depth.tar` archives from `eacsai/CylinderSplat`:
+**Download & evaluation.** The Omni-Scene\* pixel branch reads precomputed UniK3D metric depth (`depth_metric.npy`, `depth_conf.npy`) as context input and computes PCC against `depth_anywhere.png`, so extract both the `*_images.tar` and `*_depth.tar` archives from `eacsai/CylinderSplat` (replace `256x512` with `160x320` or `512x1024` as needed):
 
 ```bash
 # 1. Clone the panoramic-baseline branch (uses the same CUDA/PyTorch environment as CylinderSplat)
@@ -48,7 +52,11 @@ python - <<'EOF'
 from huggingface_hub import hf_hub_download
 for path in (
     "checkpoints/baselines/omniscene_mp3d_160x320/model.safetensors",
+    "checkpoints/baselines/omniscene_mp3d_256x512/model.safetensors",
+    "checkpoints/baselines/omniscene_mp3d_512x1024/model.safetensors",
     "checkpoints/baselines/omniscene_loc360_160x320/model.safetensors",
+    "checkpoints/baselines/omniscene_loc360_256x512/model.safetensors",
+    "checkpoints/baselines/omniscene_loc360_512x1024/model.safetensors",
     "eval/pano_grf_evalsets_images.tar",
     "eval/pano_grf_evalsets_depth.tar",
     "eval/360Loc_atrium_images.tar",
@@ -63,52 +71,56 @@ tar -xf hf_data/eval/pano_grf_evalsets_depth.tar  -C datasets/pano_grf
 tar -xf hf_data/eval/360Loc_atrium_images.tar     -C datasets/360Loc
 tar -xf hf_data/eval/360Loc_atrium_depth.tar      -C datasets/360Loc
 
-# 3. Evaluate MP3D / Replica / Residential (V=2, 160x320, n=71)
+# 3. Evaluate MP3D / Replica / Residential (V=2, n=71; swap 256x512 -> 160x320 or 512x1024)
 #    Default evaluates all views [0, 1, 2]; add --novel-only for strict novel view [1]
 CUDA_VISIBLE_DEVICES=0 python evaluate_mp3d_double.py \
-    --py-config configs/OmniScene/omni_gs_160x320_mp3d.py \
-    --ckpt hf_data/checkpoints/baselines/omniscene_mp3d_160x320 \
+    --py-config configs/OmniScene/omni_gs_256x512_mp3d.py \
+    --ckpt hf_data/checkpoints/baselines/omniscene_mp3d_256x512 \
     --data-root datasets/pano_grf \
-    --output-dir workdirs/eval_mp3d_160x320 \
+    --output-dir workdirs/eval_mp3d_256x512 \
     --save-vis
 
 CUDA_VISIBLE_DEVICES=0 python evaluate_mp3d_double.py \
-    --py-config configs/OmniScene/omni_gs_160x320_mp3d.py \
-    --ckpt hf_data/checkpoints/baselines/omniscene_mp3d_160x320 \
+    --py-config configs/OmniScene/omni_gs_256x512_mp3d.py \
+    --ckpt hf_data/checkpoints/baselines/omniscene_mp3d_256x512 \
     --data-root datasets/pano_grf \
-    --output-dir workdirs/eval_mp3d_160x320_novel \
+    --output-dir workdirs/eval_mp3d_256x512_novel \
     --novel-only \
     --save-vis
 
-# 4. Evaluate 360Loc atrium (V=2, 160x320)
+# 4. Evaluate 360Loc atrium (V=2; swap 256x512 -> 160x320 or 512x1024)
 #    --times-per-scene defaults to 10 (50 samples); pass --times-per-scene 100 for all 500 samples
 #    Default evaluates All-4 [0, 1, 2, 3]; add --novel-only for strict interior novel views [1, 2]
 CUDA_VISIBLE_DEVICES=0 python evaluate_360Loc_double.py \
-    --py-config configs/OmniScene/omni_gs_160x320_360Loc.py \
-    --ckpt hf_data/checkpoints/baselines/omniscene_loc360_160x320 \
+    --py-config configs/OmniScene/omni_gs_256x512_360Loc.py \
+    --ckpt hf_data/checkpoints/baselines/omniscene_loc360_256x512 \
     --data-root datasets/360Loc \
-    --output-dir workdirs/eval_loc360_160x320 \
+    --output-dir workdirs/eval_loc360_256x512 \
     --times-per-scene 100 \
     --save-vis
 
 CUDA_VISIBLE_DEVICES=0 python evaluate_360Loc_double.py \
-    --py-config configs/OmniScene/omni_gs_160x320_360Loc.py \
-    --ckpt hf_data/checkpoints/baselines/omniscene_loc360_160x320 \
+    --py-config configs/OmniScene/omni_gs_256x512_360Loc.py \
+    --ckpt hf_data/checkpoints/baselines/omniscene_loc360_256x512 \
     --data-root datasets/360Loc \
-    --output-dir workdirs/eval_loc360_160x320_novel \
+    --output-dir workdirs/eval_loc360_256x512_novel \
     --times-per-scene 100 \
     --novel-only \
     --save-vis
 ```
 
-Each run writes `metrics.json`, stacked comparison grids (`Batch_*_Sample_*.png`), and individual `160×320` rendered/GT panoramas (`views/<scene>/{pred,gt}_v*.png`) under `<output-dir>/<ckpt-tag>/`.
+Each run writes `metrics.json`, stacked comparison grids (`Batch_*_Sample_*.png`), and individual rendered/GT panoramas (`views/<scene>/{pred,gt}_v*.png`) under `<output-dir>/<ckpt-tag>/`.
 
 **Reference GPU-verified metrics (RTX 4090, strict `769/769` load):**
 
-| Benchmark (`160×320`, `V=2`) | All-Views (WS-PSNR / SSIM / LPIPS / PCC) | Strict `--novel-only` (WS-PSNR / SSIM / LPIPS / PCC) |
+| Benchmark (`V=2`) | All-Views (WS-PSNR / SSIM / LPIPS / PCC) | Strict `--novel-only` (WS-PSNR / SSIM / LPIPS / PCC) |
 |---|---|---|
-| **MP3D / Replica / Residential (`n=71`)** | `24.47 / 0.831 / 0.147 / 0.862` (`[0, 1, 2]`) | `23.42 / 0.794 / 0.170 / 0.874` (`[1]`) |
-| **360Loc `atrium` (`n=500`)** | `22.87 / 0.745 / 0.182 / 0.841` (`[0, 1, 2, 3]`) | `21.94 / 0.701 / 0.226 / 0.842` (`[1, 2]`) |
+| **MP3D / Replica / Residential `160×320` (`n=71`)** | `24.47 / 0.831 / 0.147 / 0.862` (`[0, 1, 2]`) | `23.42 / 0.794 / 0.170 / 0.874` (`[1]`) |
+| **MP3D / Replica / Residential `256×512` (`n=71`)** | `25.11 / 0.844 / 0.162 / 0.859` (`[0, 1, 2]`) | `23.92 / 0.808 / 0.188 / 0.872` (`[1]`) |
+| **MP3D / Replica / Residential `512×1024` (`n=71`)** | `24.44 / 0.859 / 0.238 / 0.860` (`[0, 1, 2]`) | `22.84 / 0.820 / 0.267 / 0.879` (`[1]`) |
+| **360Loc `atrium` `160×320` (`n=500`)** | `22.87 / 0.745 / 0.182 / 0.841` (`[0, 1, 2, 3]`) | `21.94 / 0.701 / 0.226 / 0.842` (`[1, 2]`) |
+| **360Loc `atrium` `256×512` (`n=500`)** | `24.26 / 0.761 / 0.166 / 0.846` (`[0, 1, 2, 3]`) | `22.71 / 0.708 / 0.219 / 0.847` (`[1, 2]`) |
+| **360Loc `atrium` `512×1024` (`n=500`)** | `23.58 / 0.736 / 0.276 / 0.847` (`[0, 1, 2, 3]`) | `21.67 / 0.665 / 0.330 / 0.847` (`[1, 2]`) |
 
 ---
 

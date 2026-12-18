@@ -78,7 +78,7 @@ class OmniGaussianCylTriPlane(BaseModule):
         w_rd_pcc: float = 0.0, rd_pcc_deadzone: float = 0.08,
         self_cal_s_min: float = 0.50, self_cal_s_max: float = 1.35, self_cal_n_scales: int = 35,
         self_cal_log_space: bool = False, self_cal_d_max: float = 12.0, self_cal_w_cons_floor: float = 0.0,
-        surf_hw: Tuple[int, int] = (256, 512), r0: float = 2.0, z0: float = 2.0,
+        surf_hw: Tuple[int, int] = (256, 512), coarse_hw: Optional[Tuple[int, int]] = None, r0: float = 2.0, z0: float = 2.0,
         u_r_bounds: Tuple[float, float] = (0.04, 0.88), u_z_bounds: Tuple[float, float] = (0.10, 0.90),
         use_pix_lite: bool = True, vmf_beta_min: float = 10.0, vmf_beta_max: float = 250.0,
         vmf_beta_init: float = 80.0, bg_depth_cap: Optional[float] = None,
@@ -122,7 +122,7 @@ class OmniGaussianCylTriPlane(BaseModule):
             self_cal_log_space=self.self_cal_log_space, self_cal_d_max=self.self_cal_d_max, self_cal_w_cons_floor=self.self_cal_w_cons_floor, use_pix_lite=self.use_pix_lite,
             vmf_beta_min=vmf_beta_min, vmf_beta_max=vmf_beta_max, vmf_beta_init=vmf_beta_init, bg_depth_cap=bg_depth_cap,
             use_grad_ckpt=use_grad_ckpt, use_pix_ckpt=use_pix_ckpt, r0=r0, z0=z0, conf_tau=self.conf_tau,
-            surf_hw=surf_hw, u_r_bounds=u_r_bounds, u_z_bounds=u_z_bounds,
+            surf_hw=surf_hw, coarse_hw=coarse_hw, u_r_bounds=u_r_bounds, u_z_bounds=u_z_bounds,
         )
         self.bg_depth_cap = self.vol_net.bg_depth_cap
 

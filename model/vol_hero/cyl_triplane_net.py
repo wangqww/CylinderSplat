@@ -177,6 +177,7 @@ class CylTriPlaneNet(nn.Module):
         bg_depth_cap: Optional[float] = None, use_grad_ckpt: bool = False, use_pix_ckpt: bool = False, r0: float = 2.0, z0: float = 2.0, conf_tau: float = 0.02,
         surf_hw: Tuple[int, int] = (256, 512), u_r_bounds: Tuple[float, float] = (0.04, 0.88), u_z_bounds: Tuple[float, float] = (0.10, 0.90),
         self_cal_log_space: bool = False, self_cal_d_max: float = 12.0, self_cal_w_cons_floor: float = 0.0,
+        coarse_hw: Optional[Tuple[int, int]] = None,
     ):
         super().__init__()
         self.rho_min, self.rho_max = _check_real("rho_min", rho_min), _check_real("rho_max", rho_max)
@@ -201,7 +202,16 @@ class CylTriPlaneNet(nn.Module):
         if (hs // 128) != (ws // 256): raise ValueError(f"surf_hw {(hs, ws)} must maintain 1:2 aspect ratio")
         for bn, bv in (("u_r_bounds", u_r_bounds), ("u_z_bounds", u_z_bounds)):
             if not isinstance(bv, (tuple, list)) or len(bv) != 2 or not (0.0 < _check_real(bn, bv[0]) < _check_real(bn, bv[1]) < 1.0): raise ValueError(f"{bn}: {bv!r}")
-        self.cyl_shape, self.coarse_hw, self.fine_hw, self.surf_hw, self.coarse_to_fine_scale = (64, 64, 128), (64, 128), (hs // 2, ws // 2), (hs, ws), (hs // 128)
+        if coarse_hw is None:
+            hc, wc = 64, 128
+        else:
+            if not isinstance(coarse_hw, (tuple, list)) or len(coarse_hw) != 2:
+                raise ValueError(f"coarse_hw: {coarse_hw!r}")
+            hc = _check_int("coarse_hw[0]", coarse_hw[0], div=4, min_val=16)
+            wc = _check_int("coarse_hw[1]", coarse_hw[1], div=4, min_val=16)
+            if wc != 2 * hc or (hs // 2) % hc != 0 or (ws // 2) % wc != 0 or ((hs // 2) // hc) != ((ws // 2) // wc):
+                raise ValueError(f"coarse_hw {(hc, wc)} incompatible with surf_hw {(hs, ws)}")
+        self.cyl_shape, self.coarse_hw, self.fine_hw, self.surf_hw, self.coarse_to_fine_scale = (64, 64, 128), (hc, wc), (hs // 2, ws // 2), (hs, ws), ((hs // 2) // hc)
         self.u_r_bounds, self.u_z_bounds = (float(u_r_bounds[0]), float(u_r_bounds[1])), (float(u_z_bounds[0]), float(u_z_bounds[1]))
         # Stage A: Feature adapters + True Cylindrical Tri-Plane CoarseNet (ZERO 3D U-Net)
         self.f8_to_f16 = nn.Sequential(nn.AvgPool2d(2), CylConv2d(128, 64, k=3))
@@ -209,7 +219,7 @@ class CylTriPlaneNet(nn.Module):
         self.adapt_f4_app = nn.Conv2d(64, 16, 1)
         self.log_scale_uni: Optional[nn.Parameter] = nn.Parameter(torch.zeros(1, dtype=torch.float32)) if self.use_unik3d_prior else None
         self.coarse_net = CylTriPlaneCoarseNet(
-            in_ch=(55 if self.use_unik3d_prior else 52), r_cyl=64, z_cyl=64, w_cyl=128, r_ray=self.r_coarse, h_ray=64, w_ray=128,
+            in_ch=(55 if self.use_unik3d_prior else 52), r_cyl=64, z_cyl=64, w_cyl=128, r_ray=self.r_coarse, h_ray=hc, w_ray=wc,
             base_ch=c0, tpv_layers=self.tpv_layers, tpv_heads=self.tpv_heads, m4_ch=64, rho_min=self.rho_min, rho_max=self.rho_max,
             r0=self.r0, z0=self.z0, u_r_bounds=self.u_r_bounds, u_z_bounds=self.u_z_bounds, use_checkpoint=self.use_grad_ckpt)
         self.coarse_prob_head = nn.Conv3d(c0, 1, 1)

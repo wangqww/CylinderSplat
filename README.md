@@ -428,7 +428,7 @@ in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat
 |---|---|---|---|---|---|
 | `mp3d_double_256x512` | MP3D, `V=2`, 256×512 | 22500 | `cylindersplat_plus_mp3d_double_256x512.py` | `plus_mp3d_double_256` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_256x512/model.safetensors) |
 | `mp3d_single_256x512` | MP3D, `V=1`, 256×512 | 8896 | `cylindersplat_plus_mp3d_single_256x512.py` | `plus_mp3d_single_256` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_256x512/model.safetensors) |
-| `mp3d_double_512x1024` | MP3D, `V=2`, 512×1024 | 13336 | `cylindersplat_plus_mp3d_double_512x1024.py` | `plus_mp3d_double_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_512x1024/model.safetensors) |
+| `mp3d_double_512x1024` | MP3D, `V=2`, 512×1024 (`coarse_hw=(128, 256)`) | 22500 | `cylindersplat_plus_mp3d_double_512x1024.py` | `plus_mp3d_double_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_512x1024/model.safetensors) |
 | `mp3d_single_512x1024` | MP3D, `V=1`, 512×1024 | 15000 | `cylindersplat_plus_mp3d_single_512x1024.py` | `plus_mp3d_single_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_512x1024/model.safetensors) |
 | `loc360_double_256x512` | 360Loc, `V=2`, 256×512 | 7440 | `cylindersplat_plus_loc360_double_256x512.py` | `loc360_double_256_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_256x512/model.safetensors) |
 | `loc360_single_256x512` | 360Loc, `V=1`, 256×512 | 6516 | `cylindersplat_plus_loc360_single_256x512.py` | `loc360_single_256_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_single_256x512/model.safetensors) |
@@ -445,15 +445,18 @@ PanoGRF test tuples across `m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, and `
 | Method (`V=2`, strict `--novel-only` `[1]`) | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res (WS) | Total `n=71` (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
 | Omni-Scene\* `160×320` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 23.62 / 0.786 / 0.158 | 20.59 / 0.694 / 0.231 | 18.58 / 0.621 / 0.304 | 24.10 / 25.89 | 23.42 / 0.794 / 0.170 |
+| Omni-Scene\* `256×512` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 24.19 / 0.801 / 0.174 | 20.95 / 0.713 / 0.263 | 18.91 / 0.653 / 0.333 | 24.73 / 25.50 | 23.92 / 0.808 / 0.188 |
+| Omni-Scene\* `512×1024` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 24.22 / 0.814 / 0.251 | 21.06 / 0.742 / 0.335 | 18.86 / 0.692 / 0.406 | 21.85 / 24.41 | 22.84 / 0.820 / 0.267 |
 | CylinderSplat v1 `512×1024` (Issue #3 eval) | 26.20 | 21.91 | 19.37 | — | — |
 | PanSplat `256×512` (retrained, our eval) | 28.35 / 0.918 / 0.083 | 24.15 / 0.833 / 0.147 | 21.39 / 0.759 / 0.210 | 30.19 / 30.82 | 28.18 / 0.901 / 0.103 |
 | PanSplat (Paper Table 1, quoted) | 28.83 / 0.935 / 0.091 | 24.09 / 0.849 / 0.181 | 20.56 / 0.777 / 0.265 | 30.78 / 30.97 | — |
 | **CylinderSplat+ `256×512` (0-GT)** | **29.09 / 0.930 / 0.070** | **24.88 / 0.847 / 0.146** | **22.06 / 0.769 / 0.221** | **31.17 / 32.30** | **29.40 / 0.914 / 0.090** |
-| **CylinderSplat+ `512×1024` (0-GT)** | 28.16 / 0.918 / 0.107 | **24.66 / 0.851 / 0.188** | **21.99 / 0.789 / 0.263** | 29.87 / 30.77 | 28.41 / 0.911 / 0.121 |
+| **CylinderSplat+ `512×1024` (0-GT)** | 28.71 / 0.926 / 0.098 | **24.78 / 0.853 / 0.181** | **21.97 / 0.791 / 0.260** | 30.60 / **32.13** | **28.84 / 0.915 / 0.115** |
 
 *(Under `All-views` `[0, 1, 2]`, `Total n=71` WS-PSNR / SSIM / LPIPS is: Omni-Scene\* `160×320` `24.47 / 0.831 / 0.147`,
+Omni-Scene\* `256×512` `25.11 / 0.844 / 0.162`, Omni-Scene\* `512×1024` `24.44 / 0.859 / 0.238`,
 PanSplat `256×512` `27.41 / 0.899 / 0.113`, **CylinderSplat+ `256×512` `34.86 / 0.960 / 0.050`**, **CylinderSplat+
-`512×1024` `34.60 / 0.960 / 0.065`**.)*
+`512×1024` `35.32 / 0.957 / 0.064`**.)*
 
 **2. Single-view MP3D / Replica / Residential (`V=1`, Paper Table 2 comparison, WS-PSNR↑):**
 
@@ -471,6 +474,8 @@ PanSplat `256×512` `27.41 / 0.899 / 0.113`, **CylinderSplat+ `256×512` `34.86 
 | Method & Views | `--novel-only` (`[1, 2]` for `V=2`; `[0, 2]` for `V=1`) | `All-views` (`[0, 1, 2, 3]` for `V=2`; `[0, 1, 2]` for `V=1`) |
 |---|---|---|
 | Omni-Scene\* `160×320` (`V=2`) | 21.94 / 0.701 / 0.226 / 0.842 | 22.87 / 0.745 / 0.182 / 0.841 |
+| Omni-Scene\* `256×512` (`V=2`) | 22.71 / 0.708 / 0.219 / 0.847 | 24.26 / 0.761 / 0.166 / 0.846 |
+| Omni-Scene\* `512×1024` (`V=2`) | 21.67 / 0.665 / 0.330 / 0.847 | 23.58 / 0.736 / 0.276 / 0.847 |
 | PanSplat official `ls933m5x` `512×1024` (`V=2`) | 23.56 / 0.780 / 0.189 / 0.412 | 28.14 / 0.860 / 0.127 / 0.394 |
 | **CylinderSplat+ `256×512` (`V=2`, 0-GT)** | **24.39 / 0.833 / 0.152 / 0.831** | **28.64 / 0.904 / 0.092 / 0.831** |
 | **CylinderSplat+ `512×1024` (`V=2`, 0-GT)** | **23.75 / 0.819 / 0.174 / 0.828** | **28.24 / 0.897 / 0.106 / 0.827** |
@@ -503,7 +508,7 @@ comparison guide covering all three baselines:
 
 | Baseline | Upstream Repo & License | Weights & Hosting | Key Setup Detail |
 |---|---|---|---|
-| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT; adapted in [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) `panoramic-baseline`) | Our retrained MIT `160×320` MP3D & 360Loc weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) (`checkpoints/baselines/omniscene_*`) | Panoramic `160×320` adaptation (`V=2`, supports `--novel-only` and `--save-vis`) |
+| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT; adapted in [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) `panoramic-baseline`) | Our retrained MIT `160×320`, `256×512` & `512×1024` MP3D & 360Loc weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) (`checkpoints/baselines/omniscene_*`) | Panoramic `160×320` / `256×512` / `512×1024` adaptation (`V=2`, supports `--novel-only` and `--save-vis`) |
 | **Splatter360** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (no license file — not mirrored) | Official upstream 2-view `hm3d.ckpt` (`512×1024`) linked directly from upstream README | Upstream ships HM3D/Replica loaders (`num_context_views=2`); earlier local `Splatter360*` checkpoints are no longer archived |
 | **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT, unmodified upstream) | Official `512×1024` (`nvpl49ge`, `ls933m5x`) linked upstream + our MIT `256×512` MP3D weight on HF (`checkpoints/baselines/pansplat_mp3d_256x512/last.ckpt`, `993/993`) | Upstream defaults: MP3D novel-only `[1]` (`--novel-only`); 360Loc All-4 `[0, 1, 2, 3]` (`--all-views`, 1-line edit for `[1, 2]`) |
 
