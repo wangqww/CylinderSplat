@@ -20,10 +20,10 @@ panoramas directly with an equirectangular rasteriser. It has two branches:
 (evaluation) and a model config from [`configs/OmniScene/`](configs/OmniScene).
 
 > **New in this repository:** [**CylinderSplat+**](#cylindersplat-plus) (unified 100 m cylindrical thin-shell tri-plane +
-> sparse view-gated pixel residual branch, zero GT depth supervision, 8 checkpoints for `V=1`/`V=2` at `256×512` and
-> `512×1024`), an explicit [**Evaluation Protocol Note**](#eval-protocol-note), and a
-> [**Baseline Reproduction Guide**](baselines/README.md) for **Omni-Scene\***, **Splatter360**, and **PanSplat**. All
-> original CylinderSplat code, checkpoints, and `scripts/reproduce.sh` remain unchanged.
+> sparse view-gated pixel residual branch, zero GT depth supervision, 4 `512×1024` checkpoints for `V=1`/`V=2`), an
+> explicit [**Evaluation Protocol Note**](#eval-protocol-note), and a
+> [**Baseline Reproduction Guide**](baselines/README.md) for **Omni-Scene\***, **Splatter360**, and **PanSplat** at
+> `512×1024`. All original CylinderSplat code, checkpoints, and `scripts/reproduce.sh` remain unchanged.
 
 ---
 
@@ -333,7 +333,7 @@ python evaluate.py --dataset mp3d_double_256      --py-config $O/omni_gs_160x320
 `--out-dir`. The checkpoint must match the model exactly; `--allow-extra PATTERN` skips named extra tensors and
 `--allow-partial` loads with a name-and-shape filter.
 
-All 19 `--dataset` rows of [`configs/eval_entries.py`](configs/eval_entries.py) (context → scored views; `--novel-only`
+Key `--dataset` rows of [`configs/eval_entries.py`](configs/eval_entries.py) (context → scored views; `--novel-only`
 scores the views in bold):
 
 | `--dataset` | data | context → targets (**novel**) |
@@ -345,14 +345,12 @@ scores the views in bold):
 | `loc360_double_256_da` | 360Loc atrium, 256×512; PCC against Depth Anywhere | `[0,3]` → `[0,1,2,3]` (**`[1,2]`**) |
 | `loc360_double_256` | the same, PCC against the UniK3D prior | `[0,3]` → `[0,1,2,3]` (**`[1,2]`**) |
 | `vigor_double` | Kansas City | `[0,2]` → `[0,1,2]` (**`[1]`**) |
-| `plus_mp3d_double_256` / `plus_mp3d_double_512` | **CylinderSplat+** MP3D two-view, 256×512 / 512×1024 (`fix_opengl_pose=True`, sample-weighted totals) | `[0,2]` → `[0,1,2]` (**`[1]`**) |
-| `plus_mp3d_single_256` / `plus_mp3d_single_512` | **CylinderSplat+** MP3D single-view, 256×512 / 512×1024 | `[1]` → `[0,1,2]` (**`[0,2]`**) |
+| `plus_mp3d_double_512` | **CylinderSplat+** MP3D two-view, 512×1024 (`fix_opengl_pose=True`, sample-weighted totals) | `[0,2]` → `[0,1,2]` (**`[1]`**) |
+| `plus_mp3d_single_512` | **CylinderSplat+** MP3D single-view, 512×1024 | `[1]` → `[0,1,2]` (**`[0,2]`**) |
 | `loc360_double_512_da` (`loc360_double_512`) | **CylinderSplat+** 360Loc two-view 512×1024; PCC against Depth Anywhere (UniK3D prior) | `[0,3]` → `[0,1,2,3]` (**`[1,2]`**) |
-| `loc360_single_256_da` (`loc360_single_256`) | **CylinderSplat+** 360Loc single-view 256×512; PCC against Depth Anywhere (UniK3D prior) | `[1]` → `[0,1,2]` (**`[0,2]`**) |
 | `loc360_single_512_da` (`loc360_single_512`) | **CylinderSplat+** 360Loc single-view 512×1024; PCC against Depth Anywhere (UniK3D prior) | `[1]` → `[0,1,2]` (**`[0,2]`**) |
 
-CylinderSplat+ 360Loc two-view 256×512 is evaluated with `loc360_double_256_da` (the original-model row; the eval row
-has the same split and views). The paper tables use the `*_da` rows throughout.
+The paper tables use the `*_da` rows throughout.
 
 **Protocol.** Each sample is the mean over its targets and each scene the mean over its samples. `--novel-only` scores only the views that are not inputs. The
 360Loc rows follow PanSplat: 500 samples, inputs three frames (about 1.4 m) apart, totals only.
@@ -393,8 +391,8 @@ For strict novel-view comparisons, pass **`--novel-only`** to `evaluate.py` (ena
 ## CylinderSplat+
 
 **CylinderSplat+** (`OmniGaussianCylTriPlane`) is a unified, single-stage upgrade to CylinderSplat that supports both
-single-view (`V=1`) and multi-view (`V=2`, and in general `V ≥ 1`) panoramic novel-view synthesis at `256×512` and
-`512×1024` across indoor (MP3D / Replica / Residential) and outdoor/real-world (360Loc) scenes:
+single-view (`V=1`) and multi-view (`V=2`, and in general `V ≥ 1`) panoramic novel-view synthesis at `512×1024` across
+indoor (MP3D / Replica / Residential) and outdoor/real-world (360Loc) scenes:
 
 - **Unified 100 m cylindrical thin-shell tri-plane:** builds a single midpoint-aligned contracted cylindrical tri-plane
   spanning `ρ ∈ [0.5, 100.0]` m (`r0 = z0 = 2.5` m) with circular-azimuth 2D U-Nets and cross-plane attention (no 3D
@@ -412,95 +410,82 @@ single-view (`V=1`) and multi-view (`V=2`, and in general `V ≥ 1`) panoramic n
 
 ### Reproduce CylinderSplat+ results
 
-One command downloads the selected checkpoint(s) and any missing evaluation archives from Hugging Face
+One command downloads the selected `512×1024` checkpoint(s) and any missing evaluation archives from Hugging Face
 [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat), verifies SHA-256 against `SHA256SUMS`,
 runs `evaluate.py --novel-only --strict-load`, and prints a reproduced-vs-reference summary table:
 
 ```bash
-# Default: MP3D two-view 256x512 under strict --novel-only
-bash scripts/reproduce_plus.sh --model mp3d_double_256x512
+# MP3D two-view, MP3D single-view, and 360Loc two-view at 512x1024 (strict --novel-only)
+bash scripts/reproduce_plus.sh --model mp3d_double_512x1024
+bash scripts/reproduce_plus.sh --model mp3d_single_512x1024
+bash scripts/reproduce_plus.sh --model loc360_double_512x1024
 
-# Evaluate all 8 checkpoints across 4 GPUs (or use --model mp3d / --model loc360)
-HF_ENDPOINT=https://hf-mirror.com bash scripts/reproduce_plus.sh --model all --gpus 0,1,2,3
+# Evaluate the three paper-table 512x1024 models together across 3 GPUs (append ,loc360_single_512x1024 for all four)
+HF_ENDPOINT=https://hf-mirror.com bash scripts/reproduce_plus.sh \
+    --model mp3d_double_512x1024,mp3d_single_512x1024,loc360_double_512x1024 --gpus 0,1,2
 
 # Optional: evaluate all target views instead of strict --novel-only
-bash scripts/reproduce_plus.sh --model mp3d_double_256x512 --all-views
+bash scripts/reproduce_plus.sh --model mp3d_double_512x1024 --all-views
 ```
 
-Options: `--model` (`mp3d_double_256x512`, `mp3d_single_256x512`, `mp3d_double_512x1024`, `mp3d_single_512x1024`,
-`loc360_double_256x512`, `loc360_single_256x512`, `loc360_double_512x1024`, `loc360_single_512x1024`, comma-separated
-lists, or `mp3d` / `loc360` / `all`), `--all-views`, `--gpus`, `--data-dir` (default `hf_data/`, shared with
-`scripts/reproduce.sh`), `--ckpt-dir`, and `--out-dir` (default `workdirs/reproduce_plus/`).
+Options: `--model` (`mp3d_double_512x1024`, `mp3d_single_512x1024`, `loc360_double_512x1024`,
+`loc360_single_512x1024`, or comma-separated lists of them), `--all-views` (score all target views instead of strict
+`--novel-only`), `--gpus`, `--data-dir` (default `hf_data/`, shared with `scripts/reproduce.sh`), `--ckpt-dir`, and
+`--out-dir` (default `workdirs/reproduce_plus/`).
 
 ### CylinderSplat+ checkpoints
 
-All eight checkpoints live under `checkpoints/cylindersplat_plus/<name>/model.safetensors` (`89.6 MB` each, MIT license)
-in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) with checksums in
+All four `512×1024` checkpoints live under `checkpoints/cylindersplat_plus/<name>/model.safetensors` (`89.6 MB` each,
+MIT license) in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) with checksums in
 [`SHA256SUMS`](https://huggingface.co/datasets/eacsai/CylinderSplat/blob/main/SHA256SUMS):
 
 | `<name>` | dataset / views / res | step | config (`configs/OmniScene/cylindersplat_plus/`) | eval `--dataset` | download |
 |---|---|---|---|---|---|
-| `mp3d_double_256x512` | MP3D, `V=2`, 256×512 (18 ep, see [provenance](#plus-256-provenance)) | 22500 | `cylindersplat_plus_mp3d_double_256x512.py` | `plus_mp3d_double_256` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_256x512/model.safetensors) |
-| `mp3d_single_256x512` | MP3D, `V=1`, 256×512 (16 of 18 ep, see [provenance](#plus-256-provenance)) | 8896 | `cylindersplat_plus_mp3d_single_256x512.py` | `plus_mp3d_single_256` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_256x512/model.safetensors) |
 | `mp3d_double_512x1024` | MP3D, `V=2`, 512×1024 (`coarse_hw=(128, 256)`, 18 ep) | 22500 | `cylindersplat_plus_mp3d_double_512x1024.py` | `plus_mp3d_double_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_512x1024/model.safetensors) |
 | `mp3d_single_512x1024` | MP3D, `V=1`, 512×1024 (`coarse_hw=(128, 256)`, 18 ep) | 15012 | `cylindersplat_plus_mp3d_single_512x1024.py` | `plus_mp3d_single_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_512x1024/model.safetensors) |
-| `loc360_double_256x512` | 360Loc, `V=2`, 256×512 | 7440 | `cylindersplat_plus_loc360_double_256x512.py` | `loc360_double_256_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_256x512/model.safetensors) |
-| `loc360_single_256x512` | 360Loc, `V=1`, 256×512 | 6516 | `cylindersplat_plus_loc360_single_256x512.py` | `loc360_single_256_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_single_256x512/model.safetensors) |
 | `loc360_double_512x1024` | 360Loc, `V=2`, 512×1024 (`coarse_hw=(128, 256)`, 16 ep) | 13008 | `cylindersplat_plus_loc360_double_512x1024.py` | `loc360_double_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_512x1024/model.safetensors) |
 | `loc360_single_512x1024` | 360Loc, `V=1`, 512×1024 (default `coarse_hw=(64, 128)`, 16 ep) | 17344 | `cylindersplat_plus_loc360_single_512x1024.py` | `loc360_single_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_single_512x1024/model.safetensors) |
 
 <a id="plus-vs-baselines"></a>
-### CylinderSplat+ vs. Baselines (`--novel-only` and `All-views`)
+### CylinderSplat+ vs. Baselines (`512×1024`, `--novel-only` and `All-views`)
 
-All metrics below are reported as `WS-PSNR↑ / SSIM↑ / LPIPS↓` unless otherwise noted (`Total` averages all `n=71`
-PanoGRF test tuples across `m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, and `Residential`).
+All metrics below are at **`512×1024`** and reported as `WS-PSNR↑ / SSIM↑ / LPIPS↓` unless otherwise noted (`Total`
+averages all `n=71` PanoGRF test tuples across `m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, and `Residential`).
 
-**1. Two-view MP3D / Replica / Residential — strict `--novel-only` (middle view `[1]`, same protocol as PanSplat):**
+**1. Two-view MP3D / Replica / Residential (`512×1024`) — strict `--novel-only` (middle view `[1]`, same protocol as PanSplat):**
 
-| Method (`V=2`, strict `--novel-only` `[1]`) | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res (WS) | Total `n=71` (WS / SSIM / LPIPS) |
+| Method (`V=2`, `512×1024`, strict `--novel-only` `[1]`) | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res (WS) | Total `n=71` (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
-| Omni-Scene\* `160×320` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 23.62 / 0.786 / 0.158 | 20.59 / 0.694 / 0.231 | 18.58 / 0.621 / 0.304 | 24.10 / 25.89 | 23.42 / 0.794 / 0.170 |
-| Omni-Scene\* `256×512` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 24.19 / 0.801 / 0.174 | 20.95 / 0.713 / 0.263 | 18.91 / 0.653 / 0.333 | 24.73 / 25.50 | 23.92 / 0.808 / 0.188 |
 | Omni-Scene\* `512×1024` ([HF](https://huggingface.co/datasets/eacsai/CylinderSplat)) | 24.22 / 0.814 / 0.251 | 21.06 / 0.742 / 0.335 | 18.86 / 0.692 / 0.406 | 21.85 / 24.41 | 22.84 / 0.819 / 0.267 |
 | Splatter360 official `hm3d.ckpt` `512×1024` (zero-shot, HM3D-trained; [protocol](baselines/README.md#splatter360-protocol)) | 27.22 / 0.887 / 0.147 | 23.83 / 0.822 / 0.225 | 21.27 / 0.758 / 0.296 | 29.34 / 30.83 | 27.77 / 0.891 / 0.153 |
 | CylinderSplat v1 `512×1024` (Issue #3 eval) | 26.20 | 21.91 | 19.37 | — | — |
-| PanSplat `256×512` (retrained, our eval) | 28.35 / 0.918 / 0.083 | 24.15 / 0.833 / 0.147 | 21.39 / 0.759 / 0.210 | 30.19 / 30.82 | 28.18 / 0.901 / 0.103 |
-| PanSplat (Paper Table 1, quoted) | 28.83 / 0.935 / 0.091 | 24.09 / 0.849 / 0.181 | 20.56 / 0.777 / 0.265 | 30.78 / 30.97 | — |
-| **CylinderSplat+ `256×512` (0-GT)** | **29.09 / 0.930 / 0.070** | **24.88 / 0.847 / 0.146** | **22.06 / 0.769 / 0.221** | **31.17 / 32.30** | **29.40 / 0.914 / 0.090** |
+| PanSplat (Paper Table 1, quoted) | **28.83 / 0.935 / 0.091** | 24.09 / 0.849 / **0.181** | 20.56 / 0.777 / 0.265 | **30.78** / 30.97 | — |
 | **CylinderSplat+ `512×1024` (0-GT)** | 28.71 / 0.926 / 0.098 | **24.78 / 0.853 / 0.181** | **21.97 / 0.791 / 0.260** | 30.60 / **32.13** | **28.83 / 0.915 / 0.115** |
 
-*(Under `All-views` `[0, 1, 2]`, `Total n=71` WS-PSNR / SSIM / LPIPS is: Omni-Scene\* `160×320` `24.47 / 0.831 / 0.147`,
-Omni-Scene\* `256×512` `25.11 / 0.844 / 0.162`, Omni-Scene\* `512×1024` `24.44 / 0.859 / 0.238`,
-Splatter360 official `hm3d.ckpt` `512×1024` zero-shot `29.30 / 0.922 / 0.123`, PanSplat `256×512` `27.41 / 0.899 / 0.113`, **CylinderSplat+ `256×512` `34.86 / 0.960 / 0.050`**, **CylinderSplat+
-`512×1024` `35.32 / 0.957 / 0.064`**.)*
+*(Under `All-views` `[0, 1, 2]` at `512×1024`, `Total n=71` WS-PSNR / SSIM / LPIPS is: Omni-Scene\* `512×1024`
+`24.44 / 0.859 / 0.238`, Splatter360 official `hm3d.ckpt` `512×1024` zero-shot `29.30 / 0.922 / 0.123`, and
+**CylinderSplat+ `512×1024` `35.32 / 0.957 / 0.064`**.)*
 
-**2. Single-view MP3D / Replica / Residential (`V=1`, Paper Table 2 comparison, WS-PSNR↑):**
+**2. Single-view MP3D / Replica / Residential (`V=1`, `512×1024`, Paper Table 2 comparison, WS-PSNR↑):**
 
 | Method & Protocol | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
 | PanSplat\* (Paper Table 2, `--novel-only`) | 22.43 | 20.84 | **19.72** | 23.32 / 26.59 | — |
-| **CylinderSplat+ `256×512` (`--novel-only` `[0,2]`)** | **23.89** | 20.88 | 18.97 | **25.48 / 29.55** | **24.84 / 0.825 / 0.153** |
-| **CylinderSplat+ `512×1024` (`--novel-only` `[0,2]`)** | 23.60 | **20.90** | 18.97 | 24.69 / 28.38 | 24.30 / 0.831 / 0.189 |
+| **CylinderSplat+ `512×1024` (`--novel-only` `[0,2]`)** | **23.60** | **20.90** | 18.97 | **24.69 / 28.38** | **24.30 / 0.831 / 0.189** |
 | CylinderSplat v1 (Paper Table 2, `All-3` `[0,1,2]`) | 27.01 | 25.13 | 23.75 | 26.14 / 27.87 | — |
-| **CylinderSplat+ `256×512` (`All-3` `[0,1,2]`)** | **30.19** | **28.18** | **26.91** | **31.32 / 34.08** | **30.84 / 0.883 / 0.103** |
-| **CylinderSplat+ `512×1024` (`All-3` `[0,1,2]`)** | 29.68 | 27.89 | 26.60 | 30.44 / 32.65 | 30.15 / 0.886 / 0.128 |
+| **CylinderSplat+ `512×1024` (`All-3` `[0,1,2]`)** | **29.68** | **27.89** | **26.60** | **30.44 / 32.65** | **30.15 / 0.886 / 0.128** |
 
-**3. 360Loc (`atrium`, `n=500` identical quadruplets, `WS-PSNR / SSIM / LPIPS / PCC_DA`):**
+**3. 360Loc (`atrium`, `n=500` identical quadruplets, `512×1024`, `WS-PSNR / SSIM / LPIPS / PCC_DA`):**
 
-| Method & Views | `--novel-only` (`[1, 2]` for `V=2`; `[0, 2]` for `V=1`) | `All-views` (`[0, 1, 2, 3]` for `V=2`; `[0, 1, 2]` for `V=1`) |
+| Method & Views (`512×1024`) | `--novel-only` (`[1, 2]` for `V=2`; `[0, 2]` for `V=1`) | `All-views` (`[0, 1, 2, 3]` for `V=2`; `[0, 1, 2]` for `V=1`) |
 |---|---|---|
-| Omni-Scene\* `160×320` (`V=2`) | 21.94 / 0.701 / 0.226 / 0.842 | 22.87 / 0.745 / 0.182 / 0.841 |
-| Omni-Scene\* `256×512` (`V=2`) | 22.71 / 0.708 / 0.219 / 0.847 | 24.26 / 0.761 / 0.166 / 0.846 |
-| Omni-Scene\* `512×1024` (`V=2`) | 21.67 / 0.665 / 0.330 / 0.847 | 23.58 / 0.736 / 0.276 / 0.847 |
+| Omni-Scene\* `512×1024` (`V=2`) | 21.67 / 0.665 / 0.330 / **0.847** | 23.58 / 0.736 / 0.276 / **0.847** |
 | PanSplat official `ls933m5x` `512×1024` (`V=2`) | 23.56 / 0.780 / 0.189 / 0.411 | 28.14 / 0.860 / 0.127 / 0.394 |
-| **CylinderSplat+ `256×512` (`V=2`, 0-GT)** | **24.39 / 0.833 / 0.152 / 0.831** | **28.64 / 0.904 / 0.092 / 0.831** |
-| **CylinderSplat+ `512×1024` (`V=2`, 0-GT)** | **23.78 / 0.822 / 0.173 / 0.831** | **28.41 / 0.899 / 0.105 / 0.831** |
-| **CylinderSplat+ `256×512` (`V=1`, 0-GT)** | 20.98 / 0.730 / 0.221 / 0.815 | 26.20 / 0.816 / 0.151 / 0.822 |
+| **CylinderSplat+ `512×1024` (`V=2`, 0-GT)** | **23.78 / 0.822 / 0.173** / 0.831 | **28.41 / 0.899 / 0.105** / 0.831 |
 | **CylinderSplat+ `512×1024` (`V=1`, 0-GT)** | 20.40 / 0.702 / 0.247 / 0.808 | 26.11 / 0.799 / 0.169 / 0.815 |
 
-PanSplat's `PCC_DA` (0.411 / 0.394) is not comparable with the other rows (true radial depth with a nadir flip). There is no PanSplat
-`256×512` row because no such weight is released for 360Loc, and no Splatter360 row because upstream has no 360Loc loader
-(see the [512×1024 cross-method summary](#cross-method-512)).
+PanSplat's `PCC_DA` (0.411 / 0.394) is not comparable with the other rows (true radial depth with a nadir flip). There is
+no Splatter360 row because upstream has no 360Loc loader (see the [512×1024 cross-method summary](#cross-method-512)).
 
 <a id="cross-method-512"></a>
 ### 512×1024 cross-method summary
@@ -525,9 +510,9 @@ CylinderSplat+ Option A `mp3d_single_512x1024` (`coarse_hw=(128, 256)`, 18 ep): 
 
 | Method (`512×1024`) | `Novel` `[1, 2]` | `All` `[0, 1, 2, 3]` |
 |---|---|---|
-| Omni-Scene\* (trained directly on 360Loc) | 21.67 / 0.665 / 0.330 / 0.847 | 23.58 / 0.736 / 0.276 / 0.847 |
+| Omni-Scene\* (trained directly on 360Loc) | 21.67 / 0.665 / 0.330 / **0.847** | 23.58 / 0.736 / 0.276 / **0.847** |
 | PanSplat official `ls933m5x` (360Loc-trained) | 23.56 / 0.780 / 0.189 / 0.411 | 28.14 / 0.860 / 0.127 / 0.394 |
-| **CylinderSplat+ Option A** `loc360_double_512x1024` (`coarse_hw=(128, 256)`, 16 ep) | **23.78 / 0.822 / 0.173 / 0.831** | **28.41 / 0.899 / 0.105 / 0.831** |
+| **CylinderSplat+ Option A** `loc360_double_512x1024` (`coarse_hw=(128, 256)`, 16 ep) | **23.78 / 0.822 / 0.173** / 0.831 | **28.41 / 0.899 / 0.105** / 0.831 |
 
 Notes on the 512×1024 comparison:
 
@@ -540,11 +525,11 @@ Notes on the 512×1024 comparison:
 - **PanSplat** `ls933m5x` is the official 360Loc-trained 512×1024 model. Its `PCC_DA` (0.411 / 0.394) is **not
   comparable** with the 0.83–0.85 of the other rows: it is computed on true radial depth, where a nadir sign flip
   lowers the value. Compare its WS-PSNR / SSIM / LPIPS only. PanSplat MP3D `512×1024` (`nvpl49ge`) is not
-  re-benchmarked here, and there is **no released PanSplat `256×512` weight for 360Loc**, so Table 3 has no such row.
+  re-benchmarked here; see the PanSplat paper (quoted in Table 1).
 - The Splatter360 and PanSplat rows use the authors' official weights (not retrained by us); Omni-Scene\* and
   CylinderSplat+ were trained by us on MP3D / 360Loc. All rows score the same samples and views per column header.
 
-### Training CylinderSplat+
+### Training CylinderSplat+ (`512×1024`)
 
 CylinderSplat+ models train in a **single stage from scratch** (no warm start; `resume_from = False` in every config) on
 **4 GPUs** with [`configs/accelerate/accel_4proc.yaml`](configs/accelerate/accel_4proc.yaml) (`--gpu_ids` selects the
@@ -552,16 +537,12 @@ GPUs). `CYLINDERSPLAT_PANSPLAT_CKPT` initialises the ResNet backbone from `pansp
 [Checkpoints](#checkpoints)); data roots are the variables of [Data](#data). Learning rate follows
 `lr = 1.7678e-4 · √B_global` (one-cycle schedule); `steps = epochs × ⌈samples per epoch / B_global⌉`.
 
-All eight recipes (`--py-config` files are in `configs/OmniScene/cylindersplat_plus/`, prefix `cylindersplat_plus_`):
+All four `512×1024` recipes (`--py-config` files are in `configs/OmniScene/cylindersplat_plus/`, prefix `cylindersplat_plus_`):
 
 | `--entry` | `--py-config` | `coarse_hw` | ep | bs / GPU | `B_global` | lr | steps | `CYLINDERSPLAT_NUM_WORKERS` |
 |---|---|---|---|---|---|---|---|---|
-| `plus_mp3d_double_256` | `mp3d_double_256x512.py` | default `(64, 128)` | 18 | 7 | 28 | 9.354e-4 | 12870 | entry default (32) |
-| `plus_mp3d_single_256` | `mp3d_single_256x512.py` | default `(64, 128)` | 18 | 9 | 36 | 1.061e-3 | 10008 | entry default (32) |
 | `plus_mp3d_double_512` | `mp3d_double_512x1024.py` | **Option A `(128, 256)`** | 18 | 4 | 16 | 7.071e-4 | 22500 | entry default (32) |
 | `plus_mp3d_single_512` | `mp3d_single_512x1024.py` | **Option A `(128, 256)`** | 18 | 6 | 24 | 8.660e-4 | 15012 | entry default (32) |
-| `plus_loc360_double_256` | `loc360_double_256x512.py` | default `(64, 128)` | 16 | 7 | 28 | 9.354e-4 | 7440 | `1` |
-| `plus_loc360_single_256` | `loc360_single_256x512.py` | default `(64, 128)` | 18 | 9 | 36 | 1.061e-3 | 6516 | `1` |
 | `plus_loc360_double_512` | `loc360_double_512x1024.py` | **Option A `(128, 256)`** | 16 | 4 | 16 | 7.071e-4 | 13008 | `1` |
 | `plus_loc360_single_512` | `loc360_single_512x1024.py` | default `(64, 128)` (**not** Option A) | 16 | 3 | 12 | 6.124e-4 | 17344 | `1` |
 
@@ -580,52 +561,22 @@ export CYLINDERSPLAT_RUNS_ROOT=/path/to/runs            # checkpoints land in $C
 P=configs/OmniScene/cylindersplat_plus
 L="accelerate launch --config-file configs/accelerate/accel_4proc.yaml train.py"   # add --gpu_ids 0,1,2,3 to pick GPUs
 
-# MP3D / Replica / Residential
-$L --entry plus_mp3d_double_256 --py-config $P/cylindersplat_plus_mp3d_double_256x512.py   --run-id plus_mp3d_double_256 --save-final
-$L --entry plus_mp3d_single_256 --py-config $P/cylindersplat_plus_mp3d_single_256x512.py   --run-id plus_mp3d_single_256 --save-final
+# MP3D / Replica / Residential (512x1024)
 $L --entry plus_mp3d_double_512 --py-config $P/cylindersplat_plus_mp3d_double_512x1024.py  --run-id plus_mp3d_double_512 --save-final
 $L --entry plus_mp3d_single_512 --py-config $P/cylindersplat_plus_mp3d_single_512x1024.py  --run-id plus_mp3d_single_512 --save-final
 
-# 360Loc (CYLINDERSPLAT_NUM_WORKERS must be <= 1)
+# 360Loc (512x1024; CYLINDERSPLAT_NUM_WORKERS must be <= 1)
 export CYLINDERSPLAT_NUM_WORKERS=1
-$L --entry plus_loc360_double_256 --py-config $P/cylindersplat_plus_loc360_double_256x512.py  --run-id plus_loc360_double_256 --save-final
-$L --entry plus_loc360_single_256 --py-config $P/cylindersplat_plus_loc360_single_256x512.py  --run-id plus_loc360_single_256 --save-final
 $L --entry plus_loc360_double_512 --py-config $P/cylindersplat_plus_loc360_double_512x1024.py --run-id plus_loc360_double_512 --save-final
 $L --entry plus_loc360_single_512 --py-config $P/cylindersplat_plus_loc360_single_512x1024.py --run-id plus_loc360_single_512 --save-final
 ```
 
 `--save-final` also writes the last weights as `checkpoint-<steps>` (`<steps>` = the last column above); every config also
-saves periodic checkpoints every `save_freq` steps. Each `checkpoint-<step>/model.safetensors` is what
-`evaluate.py --ckpt` takes.
+saves periodic checkpoints every `save_freq` steps. All four released `512×1024` checkpoints (22500 / 15012 / 13008 /
+17344 steps) are the final checkpoints of their shipped configs, unchanged. Each `checkpoint-<step>/model.safetensors`
+is what `evaluate.py --ckpt` takes.
 
-<a id="plus-256-provenance"></a>
-**Provenance of the two released 256×512 MP3D checkpoints.** The shipped configs above are the batch-size-scaled
-recipes (`lr ∝ √B_global`, same epochs, same schedule shape). Two released checkpoints come from the same recipe at
-a different scale or stopping point, so they differ from a literal run of the shipped config in the following way:
-
-| released checkpoint | what it is | how to obtain it from the shipped recipe |
-|---|---|---|
-| `mp3d_double_256x512` (`checkpoint-22500`) | the full **18-epoch** run at `bs=4/GPU`, `B_global=16`, `lr=7.071e-4`, 22500 steps (`1250` steps/epoch × 18) | the shipped config is the `bs=7`, `B_global=28`, `lr=9.354e-4`, **12870-step** (18 ep) version; to reproduce the release exactly, set `batch_size_train=4`, `lr=7.071e-4`, `max_train_steps=22500` (recipe below) |
-| `mp3d_single_256x512` (`checkpoint-8896`) | an intermediate checkpoint of the shipped `bs=9`, `B_global=36`, `lr=1.061e-3`, **10008-step** (18 ep) run: step 8896 = epoch 16 of 18 (`556` steps/epoch), written by the shipped `save_freq = 1112` | train with the shipped config unchanged and evaluate `checkpoint-8896` (the run continues to `checkpoint-10008`) |
-
-The 256×512 `loc360_*` checkpoints (7440 / 6516 steps) and the four 512×1024 checkpoints (22500 / 15012 / 13008 / 17344 steps)
-are the final checkpoints of their shipped configs, unchanged. Recipe for the exact `mp3d_double_256x512` release
-(the sed edits a copy and leaves the shipped config untouched; `_base_` paths are relative, so keep the copy in the same
-directory):
-
-```bash
-C=configs/OmniScene/cylindersplat_plus/cylindersplat_plus_mp3d_double_256x512
-cp $C.py ${C}_b16.py
-sed -i -e 's/^lr = .*/lr = 7.071e-4/' -e 's/^max_train_steps = .*/max_train_steps = 22500/' \
-       -e 's/batch_size_train=7,/batch_size_train=4,/' ${C}_b16.py
-accelerate launch --config-file configs/accelerate/accel_4proc.yaml train.py --entry plus_mp3d_double_256 \
-    --py-config ${C}_b16.py --run-id plus_mp3d_double_256_b16 --save-final
-```
-
-Training the shipped 12870-step config instead gives the same architecture with a different optimiser trajectory:
-a valid CylinderSplat+ `256×512` model, but not bit-identical to the released 22500-step weight.
-
-### Evaluate the eight CylinderSplat+ models (single GPU)
+### Evaluate the four CylinderSplat+ `512×1024` models (single GPU)
 
 `evaluate.py` runs on one GPU and loads **strictly** (`--strict-load` is the default). `--novel-only` is the strict
 novel-view protocol of the tables above; drop it for `All-views`. No `pansplat_last.ckpt` is needed at evaluation
@@ -646,7 +597,7 @@ CUDA_VISIBLE_DEVICES=0 python evaluate.py --dataset plus_mp3d_double_512 \
     --py-config $P/cylindersplat_plus_mp3d_double_512x1024.py --ckpt $CK/mp3d_double_512x1024 \
     --strict-load --out-dir runs/eval_plus/mp3d_double_512x1024_all
 
-# all eight, both protocols (name | --dataset | config)
+# all four 512x1024 models, both protocols (name | --dataset | config)
 while IFS='|' read -r name dataset cfg; do
   for mode in novel all; do
     flags="--strict-load"; [ $mode = novel ] && flags="--strict-load --novel-only"
@@ -654,12 +605,8 @@ while IFS='|' read -r name dataset cfg; do
         $flags --out-dir runs/eval_plus/${name}_$mode
   done
 done <<'EOF'
-mp3d_double_256x512|plus_mp3d_double_256|cylindersplat_plus_mp3d_double_256x512.py
-mp3d_single_256x512|plus_mp3d_single_256|cylindersplat_plus_mp3d_single_256x512.py
 mp3d_double_512x1024|plus_mp3d_double_512|cylindersplat_plus_mp3d_double_512x1024.py
 mp3d_single_512x1024|plus_mp3d_single_512|cylindersplat_plus_mp3d_single_512x1024.py
-loc360_double_256x512|loc360_double_256_da|cylindersplat_plus_loc360_double_256x512.py
-loc360_single_256x512|loc360_single_256_da|cylindersplat_plus_loc360_single_256x512.py
 loc360_double_512x1024|loc360_double_512_da|cylindersplat_plus_loc360_double_512x1024.py
 loc360_single_512x1024|loc360_single_512_da|cylindersplat_plus_loc360_single_512x1024.py
 EOF
@@ -672,14 +619,14 @@ The 360Loc runs score `n=500` samples and take much longer than the `n=71` MP3D 
 
 ## Baseline Reproduction (`Omni-Scene*`, `Splatter360`, `PanSplat`)
 
-See [**`baselines/README.md`**](baselines/README.md) for the complete, license-compliant reproduction and qualitative
-comparison guide covering all three baselines:
+See [**`baselines/README.md`**](baselines/README.md) for the complete, license-compliant `512×1024` reproduction and
+qualitative comparison guide covering all three baselines:
 
-| Baseline | Upstream Repo & License | Weights & Hosting | Key Setup Detail |
+| Baseline | Upstream Repo & License | Weights & Hosting (`512×1024`) | Key Setup Detail |
 |---|---|---|---|
-| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT; adapted in [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) `panoramic-baseline`) | Our retrained MIT `160×320`, `256×512` & `512×1024` MP3D & 360Loc weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) (`checkpoints/baselines/omniscene_*`) | Panoramic `160×320` / `256×512` / `512×1024` adaptation (`V=2`, supports `--novel-only` and `--save-vis`) |
+| **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT; adapted in [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) `panoramic-baseline`) | Our retrained MIT `512×1024` weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) (`omniscene_mp3d_512x1024`, `omniscene_loc360_512x1024`) | Panoramic `512×1024` adaptation (`V=2`, supports `--novel-only` and `--save-vis`) |
 | **Splatter360** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (no license file — **no code or weights mirrored**) | Official upstream 2-view `hm3d.ckpt` (`512×1024`) linked directly from the upstream README; reported **zero-shot** on MP3D (Novel `27.77` / All `29.30`, `n=71`) | Evaluation protocol and per-bucket numbers in [`baselines/README.md`](baselines/README.md#splatter360-protocol); upstream has no 360Loc loader (no 360Loc number); our earlier retrained `Splatter360*` checkpoints are not released |
-| **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT, unmodified upstream) | Official `512×1024` (`nvpl49ge` MP3D, `ls933m5x` 360Loc) linked upstream, not re-hosted (we evaluated `ls933m5x`; `nvpl49ge` is not re-benchmarked) + our MIT `256×512` MP3D weight on HF (`checkpoints/baselines/pansplat_mp3d_256x512/last.ckpt`, `993/993`); no `256×512` 360Loc weight exists | Upstream defaults: MP3D novel-only `[1]` (`--novel-only`); 360Loc All-4 `[0, 1, 2, 3]` (`--all-views`, 1-line edit for `[1, 2]`) |
+| **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT, unmodified upstream) | Official `512×1024` (`nvpl49ge` MP3D, `ls933m5x` 360Loc) linked upstream, not re-hosted (we evaluated `ls933m5x`; `nvpl49ge` is cited from the PanSplat paper) | Upstream defaults: MP3D novel-only `[1]` (`--novel-only`); 360Loc All-4 `[0, 1, 2, 3]` (`--all-views`, 1-line edit for `[1, 2]`) |
 
 ---
 
@@ -689,12 +636,12 @@ comparison guide covering all three baselines:
 |---|---|
 | `train.py`, `configs/entries.py` | training entry point, its rows and the weight-transfer lists |
 | `evaluate.py`, `configs/eval_entries.py` | evaluation entry point and its rows |
-| `configs/OmniScene/` | model configs; `release/` holds the recipes of the released checkpoints; `cylindersplat_plus/` holds the 8 CylinderSplat+ configs |
+| `configs/OmniScene/` | model configs; `release/` holds the recipes of the released checkpoints; `cylindersplat_plus/` holds the CylinderSplat+ configs |
 | `configs/accelerate/` | launch configs for 1, 2, 3 and 4 processes |
 | `model/`, `data/`, `builder/` | models, loaders, model registry |
 | `tools/` | switches, checkpoint loading rules, metrics, the depth-prior tool |
 | `scripts/reproduce.sh` | download, check and evaluate the released checkpoints |
-| `scripts/reproduce_plus.sh` | download, check and evaluate the 8 CylinderSplat+ checkpoints |
+| `scripts/reproduce_plus.sh` | download, check and evaluate the CylinderSplat+ checkpoints |
 | `baselines/README.md` | license-compliant reproduction & comparison guide for Omni-Scene\*, Splatter360 and PanSplat |
 | `pano_gaussian/`, `simple-knn/` | CUDA extensions (glm is a submodule) |
 | `tests/` | CPU tests: `CUDA_VISIBLE_DEVICES= python -m pytest tests/` |
