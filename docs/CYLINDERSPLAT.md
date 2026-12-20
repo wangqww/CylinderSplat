@@ -269,6 +269,26 @@ Original `--dataset` rows in [`configs/eval_entries.py`](../configs/eval_entries
 
 See [`../README.md#plus-vs-baselines`](../README.md#plus-vs-baselines) for the `512×1024` benchmark comparison tables.
 
+### `256×512` Reference Results
+
+RTX 4090 reference metrics for the four released `256×512` checkpoints (matching `EXPECTED` in [`scripts/reproduce.sh`](../scripts/reproduce.sh); evaluated under default **`All-views`** without `--novel-only`). `Avg (n=51)` is the sample-weighted average over the five displayed splits (`10` each for M3D `2.0 / 1.5 / 1.0 m`, `18` for Replica, `3` for Residential).
+
+**MP3D / Replica / Residential (`V=2`, `256×512`, `All-views` `[0, 1, 2]`, `WS-PSNR↑ / SSIM↑ / LPIPS↓`):**
+
+| Checkpoint | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Avg (n=51) |
+|---|---|---|---|---|---|
+| `mp3d_stage1_pixel_256x512` | 22.39 / 0.814 / 0.207 | 24.97 / 0.859 / 0.147 | 28.77 / 0.922 / 0.076 | 30.60 / 27.92 | 27.37 / 0.899 / 0.114 |
+| `mp3d_stage2_volume_256x512` | 21.42 / 0.710 / 0.337 | 22.98 / 0.761 / 0.279 | 25.33 / 0.826 / 0.206 | 25.60 / 27.73 | 24.34 / 0.805 / 0.239 |
+| `mp3d_stage3_joint_256x512` | 23.59 / 0.825 / 0.199 | 25.65 / 0.867 / 0.144 | 29.69 / 0.933 / 0.071 | 31.11 / 28.10 | 28.11 / 0.905 / 0.110 |
+
+**360Loc `atrium` (`V=2`, `n=500`, `256×512`, `All-views` `[0, 1, 2, 3]`, `--dataset loc360_double_256_da`):**
+
+| Checkpoint | WS-PSNR↑ | SSIM↑ | LPIPS↓ | PCC_DA↑ |
+|---|---|---|---|---|
+| `loc360_finetune_256x512` | 28.86 | 0.885 | 0.101 | 0.863 |
+
+*(Repeated runs on an RTX 4090 vary by ~`1e-6` dB due to atomic adds in the volume branch; other GPUs and CUDA/PyTorch versions may differ slightly. Full 4-decimal per-split reference numbers, including `mp3d_stage4_joint_512x1024`, are checked automatically by [`scripts/reproduce.sh`](../scripts/reproduce.sh).)*
+
 ### Evaluation Protocol Note
 
 The original CylinderSplat paper (ICLR 2026, Tables 1–3) evaluated `evaluate.py` under its default **`All-views`** protocol:

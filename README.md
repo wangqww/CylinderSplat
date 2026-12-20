@@ -47,47 +47,48 @@ docker run --gpus all --ipc=host -it -v "$PWD":/workspace -v /path/to/data:/path
 <a id="plus-vs-baselines"></a>
 ## Results (512×1024)
 
-All metrics are at **`512×1024`** (`WS-PSNR↑ / SSIM↑ / LPIPS↓` unless noted), ordered to match the ICLR 2026 paper (`M3D 2.0 m` → `1.5 m` → `1.0 m` → `Replica / Res`). `Total n=71` averages all 71 PanoGRF test tuples (`m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, `Residential`).
+All metrics are at **`512×1024`** (`WS-PSNR↑ / SSIM↑ / LPIPS↓` unless noted), ordered to match the ICLR 2026 paper (`M3D 2.0 m` → `1.5 m` → `1.0 m` → `Replica / Res`). `Avg (n=51)` is the sample-weighted average over the five displayed splits (`10` each for M3D `2.0 / 1.5 / 1.0 m`, `18` for Replica, `3` for Residential; `evaluate.py` also reports a `71`-sample total including two shorter baselines `m3d_0.1` and `m3d_0.25`).
 
 **Table 1 — Two-view MP3D / Replica / Residential (`V=2`, `512×1024`, `WS-PSNR↑ / SSIM↑ / LPIPS↓`):**
 
 **Table 1a — `All-views` `[0, 1, 2]` (ICLR 2026 paper protocol):**
 
-| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Total `n=71` |
+| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Avg (n=51) |
 |---|---|---|---|---|---|
-| Omni-Scene\* | 21.92 / 0.788 / 0.318 | 23.82 / 0.816 / 0.280 | 26.24 / 0.862 / 0.226 | 23.57 / 24.81 | 24.44 / 0.859 / 0.238 |
-| Splatter360\* (MP3D-trained; [protocol](baselines/README.md#splatter360-protocol)) | 21.93 / 0.789 / 0.310 | 23.23 / 0.820 / 0.276 | 24.11 / 0.851 / 0.242 | 23.96 / 22.22 | 23.46 / 0.850 / 0.258 |
-| CylinderSplat (ICLR 2026 Paper Table 1) | 23.76 / 0.835 / 0.175 | 25.91 / 0.873 / 0.128 | 28.89 / 0.937 / 0.081 | 30.29 / 28.25 | — |
-| **CylinderSplat+** | **27.78 / 0.871 / 0.165** | **31.71 / 0.926 / 0.104** | **36.08 / 0.970 / 0.045** | **37.71 / 37.00** | **35.32 / 0.957 / 0.064** |
+| Omni-Scene\* | 21.92 / 0.788 / 0.318 | 23.82 / 0.816 / 0.280 | 26.24 / 0.862 / 0.226 | 23.57 / 24.81 | 23.89 / 0.855 / 0.243 |
+| Splatter360\* (MP3D-trained; [protocol](baselines/README.md#splatter360-protocol)) | 21.93 / 0.789 / 0.310 | 23.23 / 0.820 / 0.276 | 24.11 / 0.851 / 0.242 | 23.96 / 22.22 | 23.35 / 0.844 / 0.261 |
+| CylinderSplat (ICLR 2026 Paper Table 1) | 23.76 / 0.835 / 0.175 | 25.91 / 0.873 / 0.128 | 28.89 / 0.937 / 0.081 | 30.29 / 28.25 | 27.76 / 0.905 / 0.105 |
+| **CylinderSplat+** | **27.78 / 0.871 / 0.165** | **31.71 / 0.926 / 0.104** | **36.08 / 0.970 / 0.045** | **37.71 / 37.00** | **34.23 / 0.946 / 0.078** |
 
 **Table 1b — Strict `--novel-only` `[1]` (PanSplat protocol):**
 
-| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Total `n=71` |
+| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Avg (n=51) |
 |---|---|---|---|---|---|
-| Omni-Scene\* | 18.86 / 0.692 / 0.406 | 21.06 / 0.742 / 0.335 | 24.22 / 0.814 / 0.251 | 21.85 / 24.41 | 22.84 / 0.819 / 0.267 |
-| Splatter360\* (MP3D-trained; [protocol](baselines/README.md#splatter360-protocol)) | 17.63 / 0.638 / 0.443 | 18.88 / 0.689 / 0.379 | 20.38 / 0.773 / 0.299 | 19.99 / 18.52 | 19.33 / 0.764 / 0.331 |
-| PanSplat (Paper Table 1 / official `nvpl49ge`) | 20.56 / 0.777 / 0.265 | 24.09 / 0.849 / **0.181** | **28.83 / 0.935 / 0.091** | **30.78** / 30.97 | 28.51 / 0.911 / 0.120 |
-| **CylinderSplat+** | **21.97 / 0.791 / 0.259** | **24.78 / 0.853 / 0.181** | 28.71 / 0.926 / 0.098 | 30.60 / **32.13** | **28.83 / 0.915 / 0.115** |
+| Omni-Scene\* | 18.86 / 0.692 / 0.406 | 21.06 / 0.742 / 0.335 | 24.22 / 0.814 / 0.251 | 21.85 / 24.41 | 21.72 / 0.803 / 0.282 |
+| Splatter360\* (MP3D-trained; [protocol](baselines/README.md#splatter360-protocol)) | 17.63 / 0.638 / 0.443 | 18.88 / 0.689 / 0.379 | 20.38 / 0.773 / 0.299 | 19.99 / 18.52 | 19.30 / 0.747 / 0.340 |
+| PanSplat (Paper Table 1) | 20.56 / 0.777 / 0.265 | 24.09 / 0.849 / **0.181** | **28.83 / 0.935 / 0.091** | **30.78** / 30.97 | 27.09 / 0.896 / 0.140 |
+| CylinderSplat (ICLR 2026) | 19.37 / 0.687 / 0.397 | 21.91 / 0.743 / 0.287 | 26.20 / 0.864 / 0.152 | 27.88 / 26.36 | 24.62 / 0.825 / 0.217 |
+| **CylinderSplat+** | **21.97 / 0.791 / 0.259** | **24.78 / 0.853 / 0.181** | 28.71 / 0.926 / 0.098 | 30.60 / **32.13** | **27.49 / 0.898 / 0.137** |
 
-*(PanSplat per-bucket columns quote CVPR 2025 Table 1; `Total n=71` is evaluated from official `nvpl49ge`, which matches the five paper buckets within ≤ 0.02 dB.)*
+*(PanSplat quotes CVPR 2025 Table 1; our evaluation of official `nvpl49ge` matches every split within ≤ 0.02 dB, see [`baselines/README.md`](baselines/README.md#3-pansplat-mit).)*
 
 **Table 2 — Single-view MP3D / Replica / Residential (`V=1`, `512×1024`, `WS-PSNR↑`):**
 
 **Table 2a — `All-views` `[0, 1, 2]` (ICLR 2026 paper protocol):**
 
-| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
+| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res | Avg (n=51) (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
-| Omni-Scene\* (Paper Table 2) | 22.52 | 23.50 | 25.22 | 24.91 / 26.97 | — |
-| Splatter360\* (Paper Table 2) | 21.81 | 22.40 | 24.15 | 24.36 / 29.73 | — |
-| CylinderSplat (ICLR 2026 Paper Table 2) | 23.75 | 25.13 | 27.01 | 26.14 / 27.87 | — |
-| **CylinderSplat+** | **26.60** | **27.89** | **29.68** | **30.44 / 32.65** | **30.15 / 0.886 / 0.128** |
+| Omni-Scene\* (Paper Table 2) | 22.52 | 23.50 | 25.22 | 24.91 / 26.97 | 24.35 / 0.794 / 0.177 |
+| Splatter360\* (Paper Table 2) | 21.81 | 22.40 | 24.15 | 24.36 / 29.73 | 23.75 / 0.739 / 0.305 |
+| CylinderSplat (ICLR 2026 Paper Table 2) | 23.75 | 25.13 | 27.01 | 26.14 / 27.87 | 25.75 / **0.871 / 0.124** |
+| **CylinderSplat+** | **26.60** | **27.89** | **29.68** | **30.44 / 32.65** | **29.17** / 0.867 / 0.152 |
 
 **Table 2b — Strict `--novel-only` `[0, 2]` (PanSplat protocol):**
 
-| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
+| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res | Avg (n=51) (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
-| PanSplat\* (Paper Table 2) | **19.72** | 20.84 | 22.43 | 23.32 / 26.59 | — |
-| **CylinderSplat+** | 18.97 | **20.90** | **23.60** | **24.69 / 28.38** | **24.30 / 0.831 / 0.189** |
+| PanSplat\* (Paper Table 2) | **19.72** | 20.84 | 22.43 | 23.32 / 26.59 | 22.15 / 0.725 / 0.241 |
+| **CylinderSplat+** | 18.97 | **20.90** | **23.60** | **24.69 / 28.38** | **22.83 / 0.802 / 0.224** |
 
 **Table 3 — 360Loc (`atrium`, `n=500`, `512×1024`):**
 
@@ -137,6 +138,8 @@ bash scripts/reproduce.sh --only mp3d_stage4_joint_512x1024 --gpus 0  # Original
 ```
 
 All CylinderSplat, CylinderSplat+, and MIT Omni-Scene\* checkpoints — plus the ResNet backbone initialisation [`pansplat_last.ckpt`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/pansplat_backbone/pansplat_last.ckpt) (`CYLINDERSPLAT_PANSPLAT_CKPT`, for training from scratch) — are hosted on Hugging Face [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) with checksums in [`SHA256SUMS`](https://huggingface.co/datasets/eacsai/CylinderSplat/blob/main/SHA256SUMS).
+
+For faster / lower-VRAM reproduction, **`256×512`** checkpoints, training/evaluation commands, and reference results are also documented in [`docs/CYLINDERSPLAT.md`](docs/CYLINDERSPLAT.md), [`docs/CYLINDERSPLAT_PLUS.md`](docs/CYLINDERSPLAT_PLUS.md), and [`baselines/README.md`](baselines/README.md).
 
 ## Data
 
