@@ -48,35 +48,51 @@ docker run --gpus all --ipc=host -it -v "$PWD":/workspace -v /path/to/data:/path
 <a id="plus-vs-baselines"></a>
 ## Results (512×1024)
 
-All metrics are at **`512×1024`** (`WS-PSNR↑ / SSIM↑ / LPIPS↓` unless noted). `Total n=71` averages all 71 PanoGRF test tuples (`m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, `Residential`).
+All metrics are at **`512×1024`** (`WS-PSNR↑ / SSIM↑ / LPIPS↓` unless noted), ordered to match the ICLR 2026 paper (`M3D 2.0 m` → `1.5 m` → `1.0 m` → `Replica / Res`). `Total n=71` averages all 71 PanoGRF test tuples (`m3d` `{0.1, 0.25, 0.5, 0.75, 1.0}`, `Replica`, `Residential`).
 
-**Table 1 — Two-view MP3D / Replica / Residential (`V=2`, `512×1024`, strict `--novel-only` `[1]`):**
+**Table 1 — Two-view MP3D / Replica / Residential (`V=2`, `512×1024`, `WS-PSNR↑ / SSIM↑ / LPIPS↓`):**
 
-| Method | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res (WS) | Total `n=71` |
+**Table 1a — `All-views` `[0, 1, 2]` (ICLR 2026 paper protocol):**
+
+| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Total `n=71` |
 |---|---|---|---|---|---|
-| Omni-Scene\* | 24.22 / 0.814 / 0.251 | 21.06 / 0.742 / 0.335 | 18.86 / 0.692 / 0.406 | 21.85 / 24.41 | 22.84 / 0.819 / 0.267 |
-| Splatter360 (official `hm3d.ckpt`, zero-shot; [protocol](baselines/README.md#splatter360-protocol)) | 27.22 / 0.887 / 0.147 | 23.83 / 0.822 / 0.225 | 21.27 / 0.758 / 0.296 | 29.34 / 30.83 | 27.77 / 0.891 / 0.153 |
-| PanSplat (Paper Table 1 / official `nvpl49ge`) | **28.83 / 0.935 / 0.091** | 24.09 / 0.849 / **0.181** | 20.56 / 0.777 / 0.265 | **30.78** / 30.97 | 28.51 / 0.911 / 0.120 |
-| **CylinderSplat+** | 28.71 / 0.926 / 0.098 | **24.78 / 0.853 / 0.181** | **21.97 / 0.791 / 0.259** | 30.60 / **32.13** | **28.83 / 0.915 / 0.115** |
+| Omni-Scene\* | 21.92 / 0.788 / 0.318 | 23.82 / 0.816 / 0.280 | 26.24 / 0.862 / 0.226 | 23.57 / 24.81 | 24.44 / 0.859 / 0.238 |
+| Splatter360 (official `hm3d.ckpt`, zero-shot; [protocol](baselines/README.md#splatter360-protocol)) | 24.50 / 0.860 / 0.202 | 26.21 / 0.875 / 0.172 | 28.99 / 0.919 / 0.123 | 30.88 / 30.75 | 29.30 / 0.922 / 0.123 |
+| CylinderSplat (ICLR 2026 Paper Table 1) | 23.76 / 0.835 / 0.175 | 25.91 / 0.873 / 0.128 | 28.89 / 0.937 / 0.081 | 30.29 / 28.25 | — |
+| **CylinderSplat+** | **27.78 / 0.871 / 0.165** | **31.71 / 0.926 / 0.104** | **36.08 / 0.970 / 0.045** | **37.71 / 37.00** | **35.32 / 0.957 / 0.064** |
 
-Under `All-views [0, 1, 2]` (`Total n=71`), `WS-PSNR / SSIM / LPIPS` is: Omni-Scene\* `24.44 / 0.859 / 0.238`, Splatter360 `29.30 / 0.922 / 0.123`, and **CylinderSplat+ `35.32 / 0.957 / 0.064`**. *(PanSplat per-bucket columns quote CVPR 2025 Table 1; `Total n=71` is verified with official `nvpl49ge`, which matches the per-bucket values within ≤ 0.02 dB.)*
+**Table 1b — Strict `--novel-only` `[1]` (PanSplat protocol):**
+
+| Method | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res (WS) | Total `n=71` |
+|---|---|---|---|---|---|
+| Omni-Scene\* | 18.86 / 0.692 / 0.406 | 21.06 / 0.742 / 0.335 | 24.22 / 0.814 / 0.251 | 21.85 / 24.41 | 22.84 / 0.819 / 0.267 |
+| Splatter360 (official `hm3d.ckpt`, zero-shot; [protocol](baselines/README.md#splatter360-protocol)) | 21.27 / 0.758 / 0.296 | 23.83 / 0.822 / 0.225 | 27.22 / 0.887 / 0.147 | 29.34 / 30.83 | 27.77 / 0.891 / 0.153 |
+| PanSplat (Paper Table 1 / official `nvpl49ge`) | 20.56 / 0.777 / 0.265 | 24.09 / 0.849 / **0.181** | **28.83 / 0.935 / 0.091** | **30.78** / 30.97 | 28.51 / 0.911 / 0.120 |
+| **CylinderSplat+** | **21.97 / 0.791 / 0.259** | **24.78 / 0.853 / 0.181** | 28.71 / 0.926 / 0.098 | 30.60 / **32.13** | **28.83 / 0.915 / 0.115** |
+
+*(PanSplat per-bucket columns quote CVPR 2025 Table 1; `Total n=71` is evaluated from official `nvpl49ge`, which matches the five paper buckets within ≤ 0.02 dB.)*
 
 **Table 2 — Single-view MP3D / Replica / Residential (`V=1`, `512×1024`, `WS-PSNR↑`):**
 
-| Method & Protocol | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
+| Method & Protocol | M3D 2.0 m | M3D 1.5 m | M3D 1.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
-| PanSplat\* (Paper Table 2, `--novel-only`) | 22.43 | 20.84 | **19.72** | 23.32 / 26.59 | — |
-| **CylinderSplat+** (`--novel-only` `[0, 2]`) | **23.60** | **20.90** | 18.97 | **24.69 / 28.38** | **24.30 / 0.831 / 0.189** |
-| CylinderSplat (Paper Table 2, `All-views` `[0, 1, 2]`) | 27.01 | 25.13 | 23.75 | 26.14 / 27.87 | — |
-| **CylinderSplat+** (`All-views` `[0, 1, 2]`) | **29.68** | **27.89** | **26.60** | **30.44 / 32.65** | **30.15 / 0.886 / 0.128** |
+| Omni-Scene\* (Paper Table 2, `All-views`) | 22.52 | 23.50 | 25.22 | 24.91 / 26.97 | — |
+| Splatter360\* (Paper Table 2, `All-views`) | 21.81 | 22.40 | 24.15 | 24.36 / 29.73 | — |
+| CylinderSplat (Paper Table 2, `All-views`) | 23.75 | 25.13 | 27.01 | 26.14 / 27.87 | — |
+| **CylinderSplat+** (`All-views` `[0, 1, 2]`) | **26.60** | **27.89** | **29.68** | **30.44 / 32.65** | **30.15 / 0.886 / 0.128** |
+| PanSplat\* (Paper Table 2, `--novel-only`) | **19.72** | 20.84 | 22.43 | 23.32 / 26.59 | — |
+| **CylinderSplat+** (`--novel-only` `[0, 2]`) | 18.97 | **20.90** | **23.60** | **24.69 / 28.38** | **24.30 / 0.831 / 0.189** |
 
-**Table 3 — 360Loc (`atrium`, `n=500`, `512×1024`, `WS-PSNR / SSIM / LPIPS / PCC_DA`):**
+*(Bold marks the best result within each protocol: `All-views` `[0, 1, 2]` vs. strict `--novel-only` `[0, 2]`.)*
+
+**Table 3 — 360Loc (`atrium`, `n=500`, `512×1024`, `WS-PSNR↑ / SSIM↑ / LPIPS↓ / PCC_DA↑`):**
 
 | Method & Views | `--novel-only` (`[1, 2]` for `V=2`; `[0, 2]` for `V=1`) | `All-views` (`[0, 1, 2, 3]` for `V=2`; `[0, 1, 2]` for `V=1`) |
 |---|---|---|
-| Omni-Scene\* (`V=2`) | 21.67 / 0.665 / 0.330 / **0.847** | 23.58 / 0.736 / 0.276 / **0.847** |
+| Omni-Scene\* (`V=2`) | 21.67 / 0.665 / 0.330 / **0.847** | 23.58 / 0.736 / 0.276 / 0.847 |
 | PanSplat (official `ls933m5x`, `V=2`) | 23.56 / 0.780 / 0.189 / 0.411\* | 28.14 / 0.860 / 0.127 / 0.394\* |
-| **CylinderSplat+** (`V=2`) | **23.78 / 0.822 / 0.173** / 0.831 | **28.41 / 0.899 / 0.105** / 0.831 |
+| CylinderSplat (ICLR 2026 Paper Table 3, `V=2`) | — | 28.35 / 0.896 / **0.095 / 0.884** |
+| **CylinderSplat+** (`V=2`) | **23.78 / 0.822 / 0.173** / 0.831 | **28.41 / 0.899** / 0.105 / 0.831 |
 | **CylinderSplat+** (`V=1`) | 20.40 / 0.702 / 0.247 / 0.808 | 26.11 / 0.799 / 0.169 / 0.815 |
 
 \* PanSplat's `PCC_DA` is computed on true radial depth with a nadir flip and is not comparable with the other rows; compare WS-PSNR / SSIM / LPIPS only.
@@ -84,9 +100,9 @@ Under `All-views [0, 1, 2]` (`Total n=71`), `WS-PSNR / SSIM / LPIPS` is: Omni-Sc
 <a id="eval-protocol-note"></a>
 ### Evaluation Protocol
 
-- **`All-views` (original paper default):** `evaluate.py` without `--novel-only` scores all target views (`[0, 1, 2]` on MP3D / Replica / Residential; `[0, 1, 2, 3]` on 360Loc `V=2`), matching original CylinderSplat (ICLR 2026 Tables 1–2) and PanSplat's default 360Loc protocol.
+- **`All-views` (original paper default):** `evaluate.py` without `--novel-only` scores all target views (`[0, 1, 2]` on MP3D / Replica / Residential and 360Loc `V=1`; `[0, 1, 2, 3]` on 360Loc `V=2`), matching original CylinderSplat (ICLR 2026 Tables 1–3) and PanSplat's default 360Loc protocol.
 - **Strict `--novel-only`:** restricts scoring to held-out views (`[1]` for MP3D `V=2`, `[0, 2]` for `V=1`, `[1, 2]` for 360Loc `V=2`), matching PanSplat's MP3D protocol. `scripts/reproduce_plus.sh` enables `--novel-only` by default (pass `--all-views` to score all target views).
-- **Metrics & scene keys:** `wspsnr` is latitude-weighted WS-PSNR (paper PSNR), `ssim` is skimage SSIM, `lpips` is VGG LPIPS, and `pcc` correlates rendered depth with Depth Anywhere (`*_da` entries on 360Loc). Scene keys: `m3d_0.5` = M3D 1.0 m, `m3d_0.75` = 1.5 m, `m3d_1.0` = 2.0 m, `replica_0.5` = Replica, `residential_0.15` = Residential.
+- **Metrics & scene keys:** `wspsnr` is latitude-weighted WS-PSNR (paper PSNR), `ssim` is skimage SSIM, `lpips` is VGG LPIPS, and `pcc` correlates rendered depth with Depth Anywhere (`*_da` entries on 360Loc). Scene keys: `m3d_1.0` = M3D 2.0 m, `m3d_0.75` = 1.5 m, `m3d_0.5` = 1.0 m, `replica_0.5` = Replica, `residential_0.15` = Residential.
 
 ## Checkpoints
 
