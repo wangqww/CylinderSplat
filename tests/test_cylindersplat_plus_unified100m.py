@@ -376,22 +376,35 @@ def test_unified_100m_configs_and_entries(rel, entry_name, exp_hw, exp_v1, is_lo
             assert cfg.model.use_grad_ckpt is False and cfg.model.use_pix_ckpt is False
             assert cfg.model.use_lpips_checkpoint is True and cfg.model.lpips_chunk_size == 0
     if exp_hw == (512, 1024) and not is_loc360:
-        assert cfg.model.use_grad_ckpt is True
-        assert cfg.model.use_pix_ckpt is exp_v1
-        assert cfg.model.lpips_chunk_size == (1 if exp_v1 else 2)
+        # Option A (coarse_hw=(128, 256)): MP3D-512 double 18 ep (B16) and single 18 ep (B24, w_pix_sparse=1e-3)
+        assert tuple(cfg.model.coarse_hw) == (128, 256)
+        assert cfg.model.use_grad_ckpt is (not exp_v1)
+        assert cfg.model.use_pix_ckpt is False
+        assert cfg.model.lpips_chunk_size == 2
+        assert cfg.max_epochs == 18
+        assert cfg.dataset_params.batch_size_train == (6 if exp_v1 else 4)
+        assert cfg.lr == pytest.approx(8.660254e-4 if exp_v1 else 7.071e-4, rel=1e-5)
+        assert cfg.max_train_steps == (15012 if exp_v1 else 22500)
+        assert cfg.save_freq == (1668 if exp_v1 else 2500)
+        assert cfg.val_freq == (1668 if exp_v1 else 2500)
     elif exp_hw == (512, 1024) and is_loc360:
-        assert cfg.model.use_grad_ckpt is False
         assert cfg.model.use_pix_ckpt is False
         assert cfg.model.use_lpips_checkpoint is True
-        assert cfg.model.lpips_chunk_size == (3 if exp_v1 else 0)
-        assert cfg.dataset_params.batch_size_train == (3 if exp_v1 else 2)
-        assert cfg.lr == pytest.approx(6.124e-4 if exp_v1 else 5.000e-4)
-        assert cfg.max_epochs == (16 if exp_v1 else 12)
-        assert cfg.max_train_steps == (17344 if exp_v1 else 19500)
-        assert cfg.save_freq == (2168 if exp_v1 else 3250)
-        assert cfg.val_freq == (2168 if exp_v1 else 3250)
+        assert cfg.model.use_grad_ckpt is (not exp_v1)
+        assert cfg.model.lpips_chunk_size == (3 if exp_v1 else 2)
+        assert cfg.dataset_params.batch_size_train == (3 if exp_v1 else 4)
+        assert cfg.lr == pytest.approx(6.124e-4 if exp_v1 else 7.071068e-4, rel=1e-5)
+        assert cfg.max_epochs == 16
+        assert cfg.max_train_steps == (17344 if exp_v1 else 13008)
+        assert cfg.save_freq == (2168 if exp_v1 else 1626)
+        assert cfg.val_freq == (2168 if exp_v1 else 1626)
+        # Option A coarse_hw=(128, 256) only on the double (trained) loc360 config
+        if exp_v1:
+            assert getattr(cfg.model, "coarse_hw", None) is None
+        else:
+            assert tuple(cfg.model.coarse_hw) == (128, 256)
     if exp_v1:
-        assert math.isclose(cfg.model.w_pix_sparse, 1e-4, rel_tol=1e-9)
+        assert math.isclose(cfg.model.w_pix_sparse, 1e-3 if (exp_hw == (512, 1024) and not is_loc360) else 1e-4, rel_tol=1e-9)
         assert math.isclose(cfg.model.w_s_uni_reg, 0.05, rel_tol=1e-9)
 
 

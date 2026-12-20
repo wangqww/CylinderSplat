@@ -428,11 +428,11 @@ in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat
 |---|---|---|---|---|---|
 | `mp3d_double_256x512` | MP3D, `V=2`, 256×512 | 22500 | `cylindersplat_plus_mp3d_double_256x512.py` | `plus_mp3d_double_256` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_256x512/model.safetensors) |
 | `mp3d_single_256x512` | MP3D, `V=1`, 256×512 | 8896 | `cylindersplat_plus_mp3d_single_256x512.py` | `plus_mp3d_single_256` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_256x512/model.safetensors) |
-| `mp3d_double_512x1024` | MP3D, `V=2`, 512×1024 (`coarse_hw=(128, 256)`) | 22500 | `cylindersplat_plus_mp3d_double_512x1024.py` | `plus_mp3d_double_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_512x1024/model.safetensors) |
-| `mp3d_single_512x1024` | MP3D, `V=1`, 512×1024 | 15000 | `cylindersplat_plus_mp3d_single_512x1024.py` | `plus_mp3d_single_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_512x1024/model.safetensors) |
+| `mp3d_double_512x1024` | MP3D, `V=2`, 512×1024 (`coarse_hw=(128, 256)`, 18 ep) | 22500 | `cylindersplat_plus_mp3d_double_512x1024.py` | `plus_mp3d_double_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_double_512x1024/model.safetensors) |
+| `mp3d_single_512x1024` | MP3D, `V=1`, 512×1024 (`coarse_hw=(128, 256)`, 18 ep) | 15012 | `cylindersplat_plus_mp3d_single_512x1024.py` | `plus_mp3d_single_512` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/mp3d_single_512x1024/model.safetensors) |
 | `loc360_double_256x512` | 360Loc, `V=2`, 256×512 | 7440 | `cylindersplat_plus_loc360_double_256x512.py` | `loc360_double_256_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_256x512/model.safetensors) |
 | `loc360_single_256x512` | 360Loc, `V=1`, 256×512 | 6516 | `cylindersplat_plus_loc360_single_256x512.py` | `loc360_single_256_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_single_256x512/model.safetensors) |
-| `loc360_double_512x1024` | 360Loc, `V=2`, 512×1024 | 19500 | `cylindersplat_plus_loc360_double_512x1024.py` | `loc360_double_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_512x1024/model.safetensors) |
+| `loc360_double_512x1024` | 360Loc, `V=2`, 512×1024 (`coarse_hw=(128, 256)`, 16 ep) | 13008 | `cylindersplat_plus_loc360_double_512x1024.py` | `loc360_double_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_double_512x1024/model.safetensors) |
 | `loc360_single_512x1024` | 360Loc, `V=1`, 512×1024 | 17344 | `cylindersplat_plus_loc360_single_512x1024.py` | `loc360_single_512_da` | [HF](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/cylindersplat_plus/loc360_single_512x1024/model.safetensors) |
 
 ### CylinderSplat+ vs. Baselines (`--novel-only` and `All-views`)
@@ -463,11 +463,11 @@ PanSplat `256×512` `27.41 / 0.899 / 0.113`, **CylinderSplat+ `256×512` `34.86 
 | Method & Protocol | M3D 1.0 m | M3D 1.5 m | M3D 2.0 m | Replica / Res | Total `n=71` (WS / SSIM / LPIPS) |
 |---|---|---|---|---|---|
 | PanSplat\* (Paper Table 2, `--novel-only`) | 22.43 | 20.84 | **19.72** | 23.32 / 26.59 | — |
-| **CylinderSplat+ `256×512` (`--novel-only` `[0,2]`)** | **23.89** | **20.88** | 18.97 | **25.48 / 29.55** | **24.84 / 0.825 / 0.153** |
-| **CylinderSplat+ `512×1024` (`--novel-only` `[0,2]`)** | 23.36 | 20.75 | 18.87 | 24.73 / 27.58 | 24.16 / 0.829 / 0.189 |
+| **CylinderSplat+ `256×512` (`--novel-only` `[0,2]`)** | **23.89** | 20.88 | 18.97 | **25.48 / 29.55** | **24.84 / 0.825 / 0.153** |
+| **CylinderSplat+ `512×1024` (`--novel-only` `[0,2]`)** | 23.60 | **20.90** | 18.97 | 24.69 / 28.38 | 24.30 / 0.831 / 0.189 |
 | CylinderSplat v1 (Paper Table 2, `All-3` `[0,1,2]`) | 27.01 | 25.13 | 23.75 | 26.14 / 27.87 | — |
-| **CylinderSplat+ `256×512` (`All-3` `[0,1,2]`)** | **30.19** | 28.18 | 26.91 | **31.32 / 34.08** | **30.84 / 0.883 / 0.103** |
-| **CylinderSplat+ `512×1024` (`All-3` `[0,1,2]`)** | 30.06 | **28.32** | **27.07** | 30.82 / 32.28 | 30.53 / 0.885 / 0.127 |
+| **CylinderSplat+ `256×512` (`All-3` `[0,1,2]`)** | **30.19** | **28.18** | **26.91** | **31.32 / 34.08** | **30.84 / 0.883 / 0.103** |
+| **CylinderSplat+ `512×1024` (`All-3` `[0,1,2]`)** | 29.68 | 27.89 | 26.60 | 30.45 / 32.65 | 30.15 / 0.886 / 0.128 |
 
 **3. 360Loc (`atrium`, `n=500` identical quadruplets, `WS-PSNR / SSIM / LPIPS / PCC_DA`):**
 
@@ -478,7 +478,7 @@ PanSplat `256×512` `27.41 / 0.899 / 0.113`, **CylinderSplat+ `256×512` `34.86 
 | Omni-Scene\* `512×1024` (`V=2`) | 21.67 / 0.665 / 0.330 / 0.847 | 23.58 / 0.736 / 0.276 / 0.847 |
 | PanSplat official `ls933m5x` `512×1024` (`V=2`) | 23.56 / 0.780 / 0.189 / 0.412 | 28.14 / 0.860 / 0.127 / 0.394 |
 | **CylinderSplat+ `256×512` (`V=2`, 0-GT)** | **24.39 / 0.833 / 0.152 / 0.831** | **28.64 / 0.904 / 0.092 / 0.831** |
-| **CylinderSplat+ `512×1024` (`V=2`, 0-GT)** | **23.75 / 0.819 / 0.174 / 0.828** | **28.24 / 0.897 / 0.106 / 0.827** |
+| **CylinderSplat+ `512×1024` (`V=2`, 0-GT)** | **23.78 / 0.822 / 0.173 / 0.831** | **28.41 / 0.899 / 0.105 / 0.831** |
 | **CylinderSplat+ `256×512` (`V=1`, 0-GT)** | 20.98 / 0.730 / 0.221 / 0.815 | 26.20 / 0.816 / 0.151 / 0.822 |
 | **CylinderSplat+ `512×1024` (`V=1`, 0-GT)** | 20.40 / 0.703 / 0.247 / 0.808 | 26.11 / 0.799 / 0.169 / 0.815 |
 
