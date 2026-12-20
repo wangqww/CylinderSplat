@@ -129,7 +129,7 @@ All metrics are at **`512×1024`** (`WS-PSNR↑ / SSIM↑ / LPIPS↓` unless not
 |---|---|
 | [**Original CylinderSplat (ICLR 2026)**](docs/CYLINDERSPLAT.md) | Released checkpoints, 4-stage progressive training, and evaluation (`scripts/reproduce.sh`, `evaluate.py`) |
 | [**CylinderSplat+ (`512×1024`)**](docs/CYLINDERSPLAT_PLUS.md) | All four `512×1024` checkpoints, single-stage training from scratch, and evaluation (`scripts/reproduce_plus.sh`, `evaluate.py`) |
-| [**Baselines (`512×1024`)**](baselines/README.md) | Omni-Scene\* (MIT, [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline)), Splatter360\* (trained on MP3D & 360Loc for fair same-dataset comparison; upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) has no license file so no modified code or retrained weights are mirrored/redistributed — [protocol](baselines/README.md#splatter360-protocol)), and PanSplat (`nvpl49ge`, `ls933m5x`, MIT upstream) |
+| [**Baselines (`512×1024`)**](baselines/README.md) | Omni-Scene\* (MIT, [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline)), Splatter360\* ([`eacsai/splatter360`](https://github.com/eacsai/splatter360/tree/panoramic-baseline) `panoramic-baseline` branch, adapted from [`thucz/splatter360`](https://github.com/thucz/splatter360); fine-tuned `512×1024` weights on HF [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) & adaptation branch hosted with permission from the Splatter-360 authors — [guide](baselines/README.md#splatter360-protocol)), and PanSplat (`nvpl49ge`, `ls933m5x`, MIT upstream) |
 
 ```bash
 # One-command 512x1024 evaluation (auto-downloads & SHA-256 verifies checkpoints + eval data)
@@ -137,7 +137,7 @@ bash scripts/reproduce_plus.sh --model mp3d_double_512x1024           # Cylinder
 bash scripts/reproduce.sh --only mp3d_stage4_joint_512x1024 --gpus 0  # Original CylinderSplat (ICLR 2026)
 ```
 
-All CylinderSplat, CylinderSplat+, and MIT Omni-Scene\* checkpoints — plus the ResNet backbone initialisation [`pansplat_last.ckpt`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/pansplat_backbone/pansplat_last.ckpt) (`CYLINDERSPLAT_PANSPLAT_CKPT`, for training from scratch) — are hosted on Hugging Face [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) with checksums in [`SHA256SUMS`](https://huggingface.co/datasets/eacsai/CylinderSplat/blob/main/SHA256SUMS).
+CylinderSplat, CylinderSplat+, MIT Omni-Scene\*, and author-approved Splatter360\* checkpoints — plus the ResNet backbone initialisation [`pansplat_last.ckpt`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/pansplat_backbone/pansplat_last.ckpt) (`CYLINDERSPLAT_PANSPLAT_CKPT`, for training from scratch) — are hosted on Hugging Face [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) with checksums in [`SHA256SUMS`](https://huggingface.co/datasets/eacsai/CylinderSplat/blob/main/SHA256SUMS).
 
 For faster / lower-VRAM reproduction, **`256×512`** checkpoints, training/evaluation commands, and reference results are also documented in [`docs/CYLINDERSPLAT.md`](docs/CYLINDERSPLAT.md), [`docs/CYLINDERSPLAT_PLUS.md`](docs/CYLINDERSPLAT_PLUS.md), and [`baselines/README.md`](baselines/README.md).
 

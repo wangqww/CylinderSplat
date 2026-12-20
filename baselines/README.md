@@ -7,7 +7,8 @@ This guide documents how to reproduce and compare the three panoramic novel-view
 We follow strict upstream license hygiene:
 
 - **MIT retrained adaptations hosted by us** (`eacsai/CylinderSplat` under `checkpoints/baselines/`): `512×1024` and `256×512` weights trained by us on top of MIT-licensed codebases (**Omni-Scene\*** and our `256×512` MP3D **PanSplat** run), with full upstream attribution.
-- **Unlicensed or official upstream code & weights NOT mirrored**: upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) has **no `LICENSE` file**, so we do **not** mirror, fork, or redistribute Splatter360 code, dataset-adapter patches, or our retrained **Splatter360\*** checkpoints; instead, we link directly to the upstream repository and report our fair same-dataset `512×1024` training/evaluation protocol and numbers on MP3D (`n=71`) and 360Loc (`n=500`). Likewise, we do **not** re-host Cheng Zhang's official `512×1024` **PanSplat** checkpoints (`nvpl49ge`, `ls933m5x`), and instead link directly to the upstream repository and official checkpoint URLs below.
+- **Author-approved Splatter360\* adaptation & weights**: upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) has **no `LICENSE` file**. With permission from the Splatter-360 authors, our panoramic adaptation branch ([`eacsai/splatter360`](https://github.com/eacsai/splatter360/tree/panoramic-baseline), `panoramic-baseline`, preserving upstream `main` untouched at `c7af803`) and our fine-tuned `512×1024` MP3D and 360Loc weights (`checkpoints/baselines/splatter360_{mp3d,loc360}_512x1024/`) on [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) are shared for academic reproduction with full upstream attribution (original upstream code remains copyright of the Splatter-360 authors).
+- **Official upstream weights NOT mirrored**: we do **not** re-host Cheng Zhang's official `512×1024` **PanSplat** checkpoints (`nvpl49ge`, `ls933m5x`), and instead link directly to the upstream repository and official checkpoint URLs below.
 - Note that the underlying 3D Gaussian rasteriser extensions in all three methods derive from Inria GRAPHDECO's 3D Gaussian Splatting codebase and remain subject to its non-commercial research license.
 
 ## Overview
@@ -15,7 +16,7 @@ We follow strict upstream license hygiene:
 | Method | Upstream Repo & License | Code / Adaptation | Checkpoints (`512×1024` primary; `256×512` optional) | Target-View Protocol |
 |---|---|---|---|---|
 | **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT) | [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) (`panoramic-baseline` branch) | Our retrained MIT `512×1024` (primary) and `256×512` weights on HF `eacsai/CylinderSplat` (`MP3D`, `360Loc`) | Two-view (`V=2`): default all-views (`[0, 1, 2]` / `[0, 1, 2, 3]`) or `--novel-only` (`[1]` / `[1, 2]`) |
-| **Splatter360\*** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (No `LICENSE` file) | Upstream repo only; same-dataset MP3D & 360Loc [protocol](#splatter360-protocol) (no fork/mirror) | Retrained on MP3D & 360Loc (`512×1024` primary; `256×512` uses the same protocol); not redistributed due to missing upstream license | Two-view (`V=2`): MP3D (`n=71`, `[1]` / `[0, 1, 2]`) & 360Loc (`n=500`, `[1, 2]` / `[0, 1, 2, 3]`) |
+| **Splatter360\*** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (No `LICENSE` file; hosted with author permission) | [`eacsai/splatter360`](https://github.com/eacsai/splatter360/tree/panoramic-baseline) (`panoramic-baseline` branch) | Our fine-tuned `512×1024` weights on HF `eacsai/CylinderSplat` (`MP3D`, `360Loc`; hosted with author permission; `256×512` configs included) | Two-view (`V=2`): MP3D (`n=71`, `[1]` / `[0, 1, 2]`) & 360Loc (`n=500`, `[1, 2]` / `[0, 1, 2, 3]`) |
 | **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT) | Unmodified upstream repo (`512×1024` & `256×512`) | Official `512×1024` (`nvpl49ge` MP3D, `ls933m5x` 360Loc; linked) + our retrained MIT `256×512` MP3D on HF `eacsai/CylinderSplat` (no `256×512` 360Loc weight exists) | MP3D default: novel `[1]`; 360Loc default: All-4 `[0, 1, 2, 3]` (1-line edit for `[1, 2]`) |
 
 ---
@@ -229,19 +230,126 @@ accelerate launch --config-file configs/accelerate/accel_4proc.yaml train_360Loc
 ---
 
 <a id="splatter360-protocol"></a>
-## 2. Splatter360\* (Upstream Only — No License File)
+## 2. Splatter360\* (Adapted from thucz/splatter360, Author-Approved)
 
-**Upstream credit & license notice.** Splatter-360 was introduced by Zheng Chen, Chenming Wu, Zhelun Shen, Chen Zhao, Weicai Ye, Haocheng Feng, Errui Ding, and Song-Hai Zhang (*Splatter-360: Generalizable 360° Gaussian Splatting for Wide-baseline Panoramic Images*, [arXiv:2412.06250](https://arxiv.org/abs/2412.06250), [`thucz/splatter360`](https://github.com/thucz/splatter360)). Because the upstream repository has **no `LICENSE` file**, we do **not** mirror, fork, or redistribute any upstream code, dataset-adapter patches, or our retrained **Splatter360\*** checkpoints. Readers can clone [`https://github.com/thucz/splatter360`](https://github.com/thucz/splatter360) directly and apply the protocol documented below.
+**Upstream credit & author permission.** Splatter-360 was introduced by Zheng Chen, Chenming Wu, Zhelun Shen, Chen Zhao, Weicai Ye, Haocheng Feng, Errui Ding, and Song-Hai Zhang (*Splatter-360: Generalizable 360° Gaussian Splatting for Wide-baseline Panoramic Images*, [arXiv:2412.06250](https://arxiv.org/abs/2412.06250), [`thucz/splatter360`](https://github.com/thucz/splatter360), base commit `c7af803`). The upstream repository has **no `LICENSE` file**, and all original upstream code remains copyright of the Splatter-360 authors. With permission from the Splatter-360 authors, our panoramic adaptation branch ([`eacsai/splatter360`](https://github.com/eacsai/splatter360/tree/panoramic-baseline), `panoramic-baseline`, preserving upstream `main` untouched at `c7af803`, pinned at commit [`4aebbeb`](https://github.com/eacsai/splatter360/commit/4aebbeb307a59d30ad6ebcba4aad297c7ea061f4)) and our fine-tuned `512×1024` checkpoints on Hugging Face [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) are shared for academic reproduction.
 
-**Why same-dataset retraining (`Splatter360*`) instead of upstream `hm3d.ckpt`.** Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) ships **HM3D** and **Replica** dataset loaders only, together with an HM3D-trained checkpoint (`hm3d.ckpt`). Because HM3D is a different training dataset from MP3D and 360Loc, reporting upstream's `hm3d.ckpt` would be a cross-dataset evaluation rather than a fair same-dataset comparison with Omni-Scene\*, PanSplat, CylinderSplat, and CylinderSplat+. We therefore denote our same-dataset adaptation as **Splatter360\***: we add PanoGRF/MP3D and 360Loc loaders around upstream `thucz/splatter360` and train and evaluate separate `512×1024` two-view (`V=2`) models on **MP3D** and **360Loc**.
+**Why same-dataset adaptation (`Splatter360*`) instead of upstream `hm3d.ckpt`.** Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) ships **HM3D** and **Replica** dataset loaders only, together with an HM3D-trained checkpoint (`hm3d.ckpt`). Because HM3D is a different training dataset from MP3D and 360Loc, reporting upstream's `hm3d.ckpt` would be a cross-dataset evaluation rather than a fair same-dataset comparison with Omni-Scene\*, PanSplat, CylinderSplat, and CylinderSplat+. Our [`panoramic-baseline`](https://github.com/eacsai/splatter360/tree/panoramic-baseline) branch adds clean PanoGRF/MP3D and 360Loc loaders (`dataset_mp3d_clean.py`, `dataset_360loc_clean.py`), experiment configs (`mp3d_512`, `loc360_512`, `mp3d_256`, `loc360_256`), bf16/depth-mask/differentiable-projection fixes, and the standalone ERP evaluator (`evaluate_erp.py`), and we train and evaluate separate `512×1024` two-view (`V=2`) models on **MP3D** and **360Loc**.
+
+**Released `512×1024` checkpoints on Hugging Face (`eacsai/CylinderSplat`).**
+
+| Checkpoint path in [`eacsai/CylinderSplat`](https://huggingface.co/datasets/eacsai/CylinderSplat) | Dataset & Resolution | Step | Size |
+|---|---|---|---|
+| [`checkpoints/baselines/splatter360_mp3d_512x1024/last.ckpt`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/splatter360_mp3d_512x1024/last.ckpt) | MP3D / Replica / Residential (`V=2`, `512×1024`, weights-only) | `33330` (epoch 19) | `155 MB` |
+| [`checkpoints/baselines/splatter360_loc360_512x1024/step_040000.ckpt`](https://huggingface.co/datasets/eacsai/CylinderSplat/resolve/main/checkpoints/baselines/splatter360_loc360_512x1024/step_040000.ckpt) | 360Loc (`V=2`, `512×1024`, weights-only) | `40000` (epoch 48) | `155 MB` |
+
+Checksums are listed in [`SHA256SUMS`](https://huggingface.co/datasets/eacsai/CylinderSplat/blob/main/SHA256SUMS) (hosted with author permission for academic reproduction; both are weights-only PyTorch Lightning `.ckpt` files stripped of optimizer/callback state, loading strictly with `783/783` encoder tensors).
+
+**Download & evaluation (`512×1024`).** Splatter360\* inference takes RGB panoramas only (`*_images.tar` suffices to reproduce `WS-PSNR`, `PSNR`, `SSIM`, and `LPIPS`; `*_depth.tar` is optional and provides `depth_anywhere.png` for `PCC`). Install the Python 3.10+ CUDA environment following [`README_PANORAMIC.md`](https://github.com/eacsai/splatter360/blob/panoramic-baseline/README_PANORAMIC.md#1-clone--environment), then run:
+
+```bash
+# 1. Clone the panoramic-baseline branch of eacsai/splatter360
+git clone -b panoramic-baseline https://github.com/eacsai/splatter360.git
+cd splatter360
+
+# 2. Download our fine-tuned 512x1024 Splatter360* checkpoints and evaluation archives from eacsai/CylinderSplat
+#    (prefix with HF_ENDPOINT=https://hf-mirror.com if needed; *_depth.tar is optional for PCC)
+python - <<'EOF'
+from huggingface_hub import hf_hub_download
+for path in (
+    "checkpoints/baselines/splatter360_mp3d_512x1024/last.ckpt",
+    "checkpoints/baselines/splatter360_loc360_512x1024/step_040000.ckpt",
+    "eval/pano_grf_evalsets_images.tar",
+    "eval/pano_grf_evalsets_depth.tar",
+    "eval/360Loc_atrium_images.tar",
+    "eval/360Loc_atrium_depth.tar",
+    "SHA256SUMS",
+):
+    hf_hub_download("eacsai/CylinderSplat", path, repo_type="dataset", local_dir="hf_data")
+EOF
+
+(cd hf_data && grep "checkpoints/baselines/splatter360_" SHA256SUMS | sha256sum -c -)
+
+mkdir -p datasets/pano_grf datasets/360Loc
+tar -xf hf_data/eval/pano_grf_evalsets_images.tar -C datasets/pano_grf
+tar -xf hf_data/eval/pano_grf_evalsets_depth.tar  -C datasets/pano_grf
+tar -xf hf_data/eval/360Loc_atrium_images.tar     -C datasets/360Loc
+tar -xf hf_data/eval/360Loc_atrium_depth.tar      -C datasets/360Loc
+
+# 3. Evaluate MP3D / Replica / Residential at 512x1024 (V=2, n=71)
+#    --eval-both scores All [0, 1, 2] and Novel [1] in one pass (or pass --all-views / --novel-only)
+CUDA_VISIBLE_DEVICES=0 python evaluate_erp.py \
+    --dataset mp3d \
+    --ckpt hf_data/checkpoints/baselines/splatter360_mp3d_512x1024/last.ckpt \
+    --data-root datasets/pano_grf \
+    --output-dir workdirs/eval_mp3d_512x1024 \
+    --height 512 --width 1024 --downscale-factor 8 \
+    --eval-both \
+    --save-vis
+
+# 4. Evaluate 360Loc atrium at 512x1024 (V=2, n=500)
+#    --eval-both scores All [0, 1, 2, 3] and Novel [1, 2] in one pass
+CUDA_VISIBLE_DEVICES=0 python evaluate_erp.py \
+    --dataset 360loc \
+    --ckpt hf_data/checkpoints/baselines/splatter360_loc360_512x1024/step_040000.ckpt \
+    --data-root datasets/360Loc \
+    --output-dir workdirs/eval_loc360_512x1024 \
+    --height 512 --width 1024 --downscale-factor 8 \
+    --times-per-scene 100 \
+    --eval-both \
+    --save-vis
+```
+
+With `--eval-both --save-vis`, `evaluate_erp.py` writes `metrics.json`, `metrics_all.json`, `metrics_novel.json`, stacked qualitative grids (`vis/<idx>_<bucket>_<scene_id>.png`), and per-view ERP panoramas (`vis/views/<bucket>_<scene_id>/{pred,gt}_v*.png`).
+
+**Training (`512×1024`, 4 GPUs).** Both `512×1024` models are trained via `torchrun` (`seed=1111`, `bf16-mixed`, DDP) on top of upstream pretrained assets (`gmdepth-scale1-resumeflowthings-scannet-5d9d7964.pth`, `depth_anything_v2_vits.pth`, and frozen DINOv2 `dinov2_vits14`); see [`README_PANORAMIC.md`](https://github.com/eacsai/splatter360/blob/panoramic-baseline/README_PANORAMIC.md#23-training-data-and-upstream-pretrained-assets-only-needed-for-training) for training data layout and asset download commands:
+
+| Checkpoint | Experiment | GPUs × `bs` (`B_global`) | `optimizer.lr` | `max_steps` | `wo_depth_supervise` | Precision | Released step |
+|---|---|---|---|---|---|---|---|
+| `splatter360_mp3d_512x1024/last.ckpt` | `+experiment=mp3d_512` | `4 × 3` (`12`) | `0.00024495` | `33333` | `false` | `bf16-mixed` | `33330` (epoch 19, end of run) |
+| `splatter360_loc360_512x1024/step_040000.ckpt` | `+experiment=loc360_512` | `4 × 2` (`8`) | `0.00020000` | `50000` | `true` | `bf16-mixed` | `40000` (epoch 48, periodic save) |
+
+```bash
+# 512x1024 MP3D: 4 GPUs x bs=3 (B_global=12), lr=0.00024495, 33333 steps, depth supervision enabled
+CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nproc_per_node=4 -m src.main \
+    +experiment=mp3d_512 \
+    dataset.data_root=datasets/pano_grf \
+    output_dir=workdirs/splatter360_mp3d_512 \
+    data_loader.train.batch_size=3 \
+    data_loader.train.num_workers=2 \
+    data_loader.train.persistent_workers=false \
+    optimizer.lr=0.00024495 \
+    trainer.max_steps=33333 \
+    trainer.precision=bf16-mixed \
+    trainer.strategy=ddp \
+    checkpointing.every_n_train_steps=6666 \
+    train.wo_depth_supervise=false \
+    seed=1111
+
+# 512x1024 360Loc: 4 GPUs x bs=2 (B_global=8), lr=0.00020000, 50000 steps (evaluated at step_040000.ckpt), RGB-only
+CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nproc_per_node=4 -m src.main \
+    +experiment=loc360_512 \
+    dataset.data_root=datasets/360Loc \
+    output_dir=workdirs/splatter360_loc360_512 \
+    data_loader.train.batch_size=2 \
+    data_loader.train.num_workers=2 \
+    data_loader.train.persistent_workers=false \
+    optimizer.lr=0.00020000 \
+    trainer.max_steps=50000 \
+    trainer.precision=bf16-mixed \
+    trainer.strategy=ddp \
+    checkpointing.every_n_train_steps=10000 \
+    train.wo_depth_supervise=true \
+    seed=1111
+```
+
+*(For faster or lower-VRAM `256×512` reproduction, the `panoramic-baseline` branch also includes `+experiment=mp3d_256` and `+experiment=loc360_256` configs with `image_shape=[256, 512]`, `downscale_factor=4`, and `shim_patch_size=4`; evaluate with `--height 256 --width 512 --downscale-factor 4` as documented in [`README_PANORAMIC.md`](https://github.com/eacsai/splatter360/blob/panoramic-baseline/README_PANORAMIC.md#53-lower-vram-256512-configs).)*
 
 ### Same-dataset `512×1024` training & evaluation protocol
 
-Because upstream has no `LICENSE` file, we document the exact protocol below rather than distributing derivative adapter code or retrained checkpoints:
-
 | Item | MP3D / Replica / Residential (`V=2`) | 360Loc `atrium` (`V=2`) |
 |---|---|---|
-| Base codebase | Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) + PanoGRF/MP3D loader | Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) + 360Loc loader |
+| Base codebase | [`eacsai/splatter360`](https://github.com/eacsai/splatter360/tree/panoramic-baseline) (`panoramic-baseline` over [`thucz/splatter360`](https://github.com/thucz/splatter360) `c7af803`, `dataset_mp3d_clean.py`) | [`eacsai/splatter360`](https://github.com/eacsai/splatter360/tree/panoramic-baseline) (`panoramic-baseline` over [`thucz/splatter360`](https://github.com/thucz/splatter360) `c7af803`, `dataset_360loc_clean.py`) |
 | Training split | PanoGRF MP3D train split (`512×1024`) | 360Loc train split (`concourse`, `hall`, `piatrium`, `512×1024`; evaluated at `40k` steps) |
 | Test split | HF `eval/pano_grf_evalsets_images.tar`, `n=71`: `m3d_{0.1, 0.25, 0.5, 0.75, 1.0}` (10 each), `replica_0.5` (18), `residential_0.15` (3) | HF `eval/360Loc_atrium_images.tar`, `n=500`: 5 `atrium` sequences (`100` samples each) |
 | Views | Context `[0, 2]`; **Novel** `[1]`; **All** `[0, 1, 2]` | Context `[0, 3]`; **Novel** `[1, 2]`; **All** `[0, 1, 2, 3]` |
@@ -249,10 +357,6 @@ Because upstream has no `LICENSE` file, we document the exact protocol below rat
 | Depth range | `near=0.1`, `far=10.0` | `near=0.45`, `far=50.0` |
 | Eval load & precision | Full strict load (`783/783` tensors), fp32, `0` NaN/Inf in renders | Full strict load (`783/783` tensors), fp32, `0` NaN/Inf in renders |
 | Rendering & metrics | Render the six cubemap faces per target view with upstream's Gaussian decoder, stitch to `512×1024` ERP (`[U, B, L, F, R, D]` → `[F, R, B, L, U, D]`), and score with `evaluate.py` definitions: latitude-weighted WS-PSNR, SSIM (`skimage`), and LPIPS (VGG). | Same cubemap-to-ERP stitching and `evaluate.py` metric definitions; per sample the mean over target views, per bucket/sequence the mean over its samples. |
-
-To reproduce from upstream: (1) clone and install [`https://github.com/thucz/splatter360`](https://github.com/thucz/splatter360); (2) add dataset loaders for PanoGRF tuples (`rgb.png`, `rot.txt`, `tran.txt`) and 360Loc sequences (`camera_pose.json`, `image/*.jpg`; see [Data](../README.md#data)), converting poses to upstream's camera convention (verify by rendering a context view — it should reproduce the input); (3) train at `512×1024` with `downscale_factor=8` and the depth ranges above (`near=0.1, far=10.0` on MP3D; `near=0.45, far=50.0`, `40k` steps on 360Loc), then render, stitch, and score in fp32 as in the table above.
-
-For faster or lower-VRAM `256×512` reproduction, training and evaluation use the same upstream protocol at `image_shape=[256, 512]`.
 
 **MP3D / Replica / Residential per-bucket results (`n=71`, `512×1024`, `WS-PSNR / SSIM / LPIPS`)** — bucket names match [`README.md`](../README.md#plus-vs-baselines) (`M3D 2.0 m` = `m3d_1.0`, `1.5 m` = `m3d_0.75`, `1.0 m` = `m3d_0.5`; the `0.2 m` / `0.5 m` buckets are `m3d_0.1` / `m3d_0.25` and only enter `Total`):
 
