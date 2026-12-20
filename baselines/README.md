@@ -1,13 +1,13 @@
 # Baseline Reproduction & Qualitative Comparison Guide (`512×1024`)
 
-This guide documents how to reproduce and compare the three panoramic novel-view synthesis baselines evaluated at `512×1024` alongside CylinderSplat+: **Omni-Scene\***, **Splatter360**, and **PanSplat**.
+This guide documents how to reproduce and compare the three panoramic novel-view synthesis baselines evaluated at `512×1024` alongside CylinderSplat+: **Omni-Scene\***, **Splatter360\***, and **PanSplat**.
 
 ## License & Redistribution Policy
 
 We follow strict upstream license hygiene:
 
 - **MIT retrained adaptations hosted by us** (`eacsai/CylinderSplat` under `checkpoints/baselines/`): `512×1024` weights trained by us on top of the MIT-licensed **Omni-Scene** codebase (**Omni-Scene\***), with full upstream attribution.
-- **Unlicensed or official upstream weights NOT mirrored**: we do **not** mirror **Splatter360** code or `hm3d.ckpt` (the upstream repository has no license file) and we do **not** re-host Cheng Zhang's official `512×1024` **PanSplat** checkpoints (`nvpl49ge`, `ls933m5x`). Instead, we link directly to the upstream repositories and official checkpoint URLs below.
+- **Unlicensed or official upstream code & weights NOT mirrored**: upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) has **no `LICENSE` file**, so we do **not** mirror, fork, or redistribute Splatter360 code, dataset-adapter patches, or our retrained **Splatter360\*** checkpoints; instead, we link directly to the upstream repository and report our fair same-dataset `512×1024` training/evaluation protocol and numbers on MP3D (`n=71`) and 360Loc (`n=500`). Likewise, we do **not** re-host Cheng Zhang's official `512×1024` **PanSplat** checkpoints (`nvpl49ge`, `ls933m5x`), and instead link directly to the upstream repository and official checkpoint URLs below.
 - Note that the underlying 3D Gaussian rasteriser extensions in all three methods derive from Inria GRAPHDECO's 3D Gaussian Splatting codebase and remain subject to its non-commercial research license.
 
 ## Overview
@@ -15,7 +15,7 @@ We follow strict upstream license hygiene:
 | Method | Upstream Repo & License | Code / Adaptation | Checkpoints (`512×1024`) | Target-View Protocol |
 |---|---|---|---|---|
 | **Omni-Scene\*** | [`WU-CVGL/Omni-Scene`](https://github.com/WU-CVGL/Omni-Scene) (MIT) | [`eacsai/Omni-Scene`](https://github.com/eacsai/Omni-Scene/tree/panoramic-baseline) (`panoramic-baseline` branch) | Our retrained MIT `512×1024` weights on HF `eacsai/CylinderSplat` (`omniscene_mp3d_512x1024`, `omniscene_loc360_512x1024`) | Two-view (`V=2`): default all-views (`[0, 1, 2]` / `[0, 1, 2, 3]`) or `--novel-only` (`[1]` / `[1, 2]`) |
-| **Splatter360** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (No license file) | Upstream repo only; MP3D [protocol](#splatter360-protocol) | Official 2-view `hm3d.ckpt` (HM3D-trained, zero-shot on MP3D; linked) | MP3D (`V=2`, `n=71`): context `[0, 2]`, novel `[1]`, all `[0, 1, 2]` (no 360Loc loader upstream) |
+| **Splatter360\*** | [`thucz/splatter360`](https://github.com/thucz/splatter360) (No `LICENSE` file) | Upstream repo only; same-dataset MP3D & 360Loc [protocol](#splatter360-protocol) (no fork/mirror) | Retrained on MP3D & 360Loc (`512×1024`); not redistributed due to missing upstream license | Two-view (`V=2`): MP3D (`n=71`, `[1]` / `[0, 1, 2]`) & 360Loc (`n=500`, `[1, 2]` / `[0, 1, 2, 3]`) |
 | **PanSplat** | [`chengzhag/PanSplat`](https://github.com/chengzhag/PanSplat) (MIT) | Unmodified upstream repo (`512×1024`) | Official `nvpl49ge` (MP3D) and `ls933m5x` (360Loc); linked | MP3D default: novel `[1]`; 360Loc default: All-4 `[0, 1, 2, 3]` (1-line edit for `[1, 2]`) |
 
 ---
@@ -138,47 +138,56 @@ accelerate launch --config-file configs/accelerate/accel_4proc.yaml train_360Loc
 ---
 
 <a id="splatter360-protocol"></a>
-## 2. Splatter360 (Upstream Only — No License File)
+## 2. Splatter360\* (Upstream Only — No License File)
 
-**Upstream credit & license notice.** Splatter-360 was introduced by Zheng Chen, Chenming Wu, Zhelun Shen, Chen Zhao, Weicai Ye, Haocheng Feng, Errui Ding, and Song-Hai Zhang (*Splatter-360: Generalizable 360° Gaussian Splatting for Wide-baseline Panoramic Images*, [arXiv:2412.06250](https://arxiv.org/abs/2412.06250), [`thucz/splatter360`](https://github.com/thucz/splatter360)). Because the upstream repository has **no `LICENSE` file**, we do not mirror or redistribute any of its code or weights.
+**Upstream credit & license notice.** Splatter-360 was introduced by Zheng Chen, Chenming Wu, Zhelun Shen, Chen Zhao, Weicai Ye, Haocheng Feng, Errui Ding, and Song-Hai Zhang (*Splatter-360: Generalizable 360° Gaussian Splatting for Wide-baseline Panoramic Images*, [arXiv:2412.06250](https://arxiv.org/abs/2412.06250), [`thucz/splatter360`](https://github.com/thucz/splatter360)). Because the upstream repository has **no `LICENSE` file**, we do **not** mirror, fork, or redistribute any upstream code, dataset-adapter patches, or our retrained **Splatter360\*** checkpoints. Readers can clone [`https://github.com/thucz/splatter360`](https://github.com/thucz/splatter360) directly and apply the protocol documented below.
 
-**Official upstream code & checkpoint.**
+**Why same-dataset retraining (`Splatter360*`) instead of upstream `hm3d.ckpt`.** Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) ships **HM3D** and **Replica** dataset loaders only, together with an HM3D-trained checkpoint (`hm3d.ckpt`). Because HM3D is a different training dataset from MP3D and 360Loc, reporting upstream's `hm3d.ckpt` would be a cross-dataset evaluation rather than a fair same-dataset comparison with Omni-Scene\*, PanSplat, CylinderSplat, and CylinderSplat+. We therefore denote our same-dataset adaptation as **Splatter360\***: we add PanoGRF/MP3D and 360Loc loaders around upstream `thucz/splatter360` and train and evaluate separate `512×1024` two-view (`V=2`) models on **MP3D** and **360Loc**.
 
-1. Clone and follow the official upstream repository directly: [`https://github.com/thucz/splatter360`](https://github.com/thucz/splatter360).
-2. Download the authors' official **2-view (`num_context_views=2`)** `512×1024` HM3D checkpoint (`hm3d.ckpt`, 100k steps) from the [official pretrained model link](https://drive.google.com/file/d/1v3JVll12F9ReQ71bWLnz_ca9Xd2wEnhD/view?usp=drive_link) listed in the upstream README.
+### Same-dataset `512×1024` training & evaluation protocol
 
-**Dataset scope.** Upstream provides **HM3D** and **Replica** dataset loaders only (no PanoGRF/MP3D loader and no 360Loc loader). We therefore evaluate the official HM3D-trained `hm3d.ckpt` **zero-shot** on MP3D / Replica / Residential (`n=71`) and report no 360Loc result.
+Because upstream has no `LICENSE` file, we document the exact protocol below rather than distributing derivative adapter code or retrained checkpoints:
 
-### Zero-shot `512×1024` evaluation protocol on MP3D
+| Item | MP3D / Replica / Residential (`V=2`) | 360Loc `atrium` (`V=2`) |
+|---|---|---|
+| Base codebase | Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) + PanoGRF/MP3D loader | Upstream [`thucz/splatter360`](https://github.com/thucz/splatter360) + 360Loc loader |
+| Training split | PanoGRF MP3D train split (`512×1024`) | 360Loc train split (`concourse`, `hall`, `piatrium`, `512×1024`; evaluated at `40k` steps) |
+| Test split | HF `eval/pano_grf_evalsets_images.tar`, `n=71`: `m3d_{0.1, 0.25, 0.5, 0.75, 1.0}` (10 each), `replica_0.5` (18), `residential_0.15` (3) | HF `eval/360Loc_atrium_images.tar`, `n=500`: 5 `atrium` sequences (`100` samples each) |
+| Views | Context `[0, 2]`; **Novel** `[1]`; **All** `[0, 1, 2]` | Context `[0, 3]`; **Novel** `[1, 2]`; **All** `[0, 1, 2, 3]` |
+| Resolution & encoder | `512×1024` ERP; `model.encoder.downscale_factor=8` (`shim_patch_size=8`) | `512×1024` ERP; `model.encoder.downscale_factor=8` (`shim_patch_size=8`) |
+| Depth range | `near=0.1`, `far=10.0` | `near=0.45`, `far=50.0` |
+| Eval load & precision | Full strict load (`783/783` tensors), fp32, `0` NaN/Inf in renders | Full strict load (`783/783` tensors), fp32, `0` NaN/Inf in renders |
+| Rendering & metrics | Render the six cubemap faces per target view with upstream's Gaussian decoder, stitch to `512×1024` ERP (`[U, B, L, F, R, D]` → `[F, R, B, L, U, D]`), and score with `evaluate.py` definitions: latitude-weighted WS-PSNR, SSIM (`skimage`), and LPIPS (VGG). | Same cubemap-to-ERP stitching and `evaluate.py` metric definitions; per sample the mean over target views, per bucket/sequence the mean over its samples. |
 
-The upstream evaluator scores cubemap renders on HM3D/Replica, so evaluating on PanoGRF/MP3D requires a small adapter around the unmodified upstream encoder and decoder. Because upstream has no license file, we document the exact protocol below rather than distributing derivative adapter code:
+To reproduce from upstream: (1) clone and install [`https://github.com/thucz/splatter360`](https://github.com/thucz/splatter360); (2) add dataset loaders for PanoGRF tuples (`rgb.png`, `rot.txt`, `tran.txt`) and 360Loc sequences (`camera_pose.json`, `image/*.jpg`; see [Data](../README.md#data)), converting poses to upstream's camera convention (verify by rendering a context view — it should reproduce the input); (3) train at `512×1024` with `downscale_factor=8` and the depth ranges above (`near=0.1, far=10.0` on MP3D; `near=0.45, far=50.0`, `40k` steps on 360Loc), then render, stitch, and score in fp32 as in the table above.
 
-| Item | Value |
-|---|---|
-| Checkpoint | upstream `hm3d.ckpt` (2-view, `512×1024`), loaded in full (`783/783` tensors, fp32, 0 NaN/Inf in the renders) |
-| Test data | the CylinderSplat PanoGRF test sets (HF `eval/pano_grf_evalsets_images.tar`), `n=71`: MP3D `m3d_{0.1, 0.25, 0.5, 0.75, 1.0}` (10 each), Replica `replica_0.5` (18), Residential `residential_0.15` (3) |
-| Views | context `[0, 2]`; **novel** target `[1]`; **all** targets `[0, 1, 2]` (same as `evaluate.py --novel-only` / default) |
-| Resolution | `512×1024` ERP; `model.encoder.downscale_factor=8` (and `shim_patch_size=8`) |
-| Depth range | `near=0.1`, `far=10.0` |
-| Rendering | render the six cubemap faces of every target view with upstream's Gaussian decoder, stitch them to an ERP image (cubemap face order `[U, B, L, F, R, D]` → `[F, R, B, L, U, D]`), compare against the `512×1024` ground-truth panorama |
-| Metrics | the same metric definitions as `evaluate.py`: latitude-weighted WS-PSNR, SSIM (skimage), LPIPS (VGG); per sample the mean over its target views, per scene bucket the mean over its samples; `Total` over all `n=71` |
-
-To rebuild the adapter: (1) install upstream and `hm3d.ckpt`; (2) read each PanoGRF test tuple (`rgb.png`, `rot.txt`, `tran.txt` per view, see [Data](../README.md#data)) and feed views `[0, 2]` to upstream's encoder in its batch format, converting poses to upstream's convention (verify by rendering a context view — it should reproduce the input); (3) render, stitch, and score as in the table above.
-
-**Per-bucket results** (`WS-PSNR / SSIM / LPIPS`; bucket names as in [`README.md`](../README.md#plus-vs-baselines): `M3D 2.0 m` = `m3d_1.0`, `1.5 m` = `m3d_0.75`, `1.0 m` = `m3d_0.5`; the `0.2 m` / `0.5 m` buckets are `m3d_0.1` / `m3d_0.25` and only enter `Total`):
+**MP3D / Replica / Residential per-bucket results (`n=71`, `512×1024`, `WS-PSNR / SSIM / LPIPS`)** — bucket names match [`README.md`](../README.md#plus-vs-baselines) (`M3D 2.0 m` = `m3d_1.0`, `1.5 m` = `m3d_0.75`, `1.0 m` = `m3d_0.5`; the `0.2 m` / `0.5 m` buckets are `m3d_0.1` / `m3d_0.25` and only enter `Total`):
 
 | Bucket | `n` | Novel `[1]` | All `[0, 1, 2]` |
 |---|---|---|---|
-| M3D 2.0 m | 10 | 21.27 / 0.758 / 0.296 | 24.50 / 0.860 / 0.202 |
-| M3D 1.5 m | 10 | 23.83 / 0.822 / 0.225 | 26.21 / 0.875 / 0.172 |
-| M3D 1.0 m | 10 | 27.22 / 0.887 / 0.147 | 28.99 / 0.919 / 0.123 |
-| Replica | 18 | 29.34 / 0.947 / 0.087 | 30.88 / 0.959 / 0.074 |
-| Residential | 3 | 30.83 / 0.898 / 0.232 | 30.75 / 0.907 / 0.212 |
-| M3D 0.2 m (extra) | 10 | 32.47 / 0.952 / 0.087 | 32.50 / 0.954 / 0.084 |
-| M3D 0.5 m (extra) | 10 | 30.33 / 0.932 / 0.105 | 31.02 / 0.942 / 0.095 |
-| **Total** | **71** | **27.77 / 0.891 / 0.153** | **29.30 / 0.922 / 0.123** |
+| M3D 2.0 m | 10 | 17.63 / 0.638 / 0.443 | 21.93 / 0.789 / 0.310 |
+| M3D 1.5 m | 10 | 18.88 / 0.689 / 0.379 | 23.23 / 0.820 / 0.276 |
+| M3D 1.0 m | 10 | 20.38 / 0.773 / 0.299 | 24.11 / 0.851 / 0.242 |
+| Replica | 18 | 19.99 / 0.831 / 0.264 | 23.96 / 0.891 / 0.213 |
+| Residential | 3 | 18.52 / 0.714 / 0.468 | 22.22 / 0.800 / 0.402 |
+| M3D 0.2 m (extra) | 10 | 18.39 / 0.790 / 0.345 | 23.10 / 0.859 / 0.269 |
+| M3D 0.5 m (extra) | 10 | 20.43 / 0.825 / 0.267 | 24.41 / 0.874 / 0.229 |
+| **Total** | **71** | **19.33 / 0.764 / 0.331** | **23.46 / 0.850 / 0.258** |
 
-Under the same `512×1024` MP3D protocol (`Total`, `n=71`): Omni-Scene\* reaches `22.84 / 0.819 / 0.267` (Novel `[1]`) and `24.44 / 0.859 / 0.238` (All `[0, 1, 2]`), PanSplat `nvpl49ge` reaches `28.51 / 0.911 / 0.120` (Novel `[1]`), and CylinderSplat+ reaches `28.83 / 0.915 / 0.115` (Novel `[1]`) and `35.32 / 0.957 / 0.064` (All `[0, 1, 2]`). Because `hm3d.ckpt` is trained on HM3D rather than MP3D, treat the Splatter360 row as a zero-shot upstream reference.
+**360Loc `atrium` per-sequence results (`n=500`, `512×1024`, `40k` steps, `WS-PSNR / SSIM / LPIPS`):**
+
+| Sequence | `n` | Novel `[1, 2]` | All `[0, 1, 2, 3]` |
+|---|---|---|---|
+| `atrium-daytime_360_0` | 100 | 22.95 / 0.791 / 0.209 | 24.53 / 0.832 / 0.183 |
+| `atrium-daytime_360_1` | 100 | 22.55 / 0.704 / 0.233 | 23.74 / 0.752 / 0.208 |
+| `atrium-daytime_360_2` | 100 | 23.07 / 0.685 / 0.245 | 24.15 / 0.741 / 0.221 |
+| `atrium-nighttime_360_1` | 100 | 24.87 / 0.851 / 0.200 | 26.70 / 0.888 / 0.171 |
+| `atrium-nighttime_360_2` | 100 | 25.25 / 0.853 / 0.198 | 26.95 / 0.888 / 0.169 |
+| **Total** | **500** | **23.74 / 0.777 / 0.217** | **25.21 / 0.820 / 0.190** |
+
+**Cross-method context (`512×1024`, `V=2`).**
+- **MP3D `Total` (`n=71`):** Splatter360\* reaches `19.33 / 0.764 / 0.331` (Novel `[1]`) and `23.46 / 0.850 / 0.258` (All `[0, 1, 2]`), compared with Omni-Scene\* (`22.84 / 0.819 / 0.267` Novel, `24.44 / 0.859 / 0.238` All), PanSplat `nvpl49ge` (`28.51 / 0.911 / 0.120` Novel), and CylinderSplat+ (`28.83 / 0.915 / 0.115` Novel, `35.32 / 0.957 / 0.064` All).
+- **360Loc `Total` (`n=500`):** Splatter360\* reaches `23.74 / 0.777 / 0.217` (Novel `[1, 2]`) and `25.21 / 0.820 / 0.190` (All `[0, 1, 2, 3]`), compared with Omni-Scene\* (`21.67 / 0.665 / 0.330` Novel, `23.58 / 0.736 / 0.276` All), PanSplat `ls933m5x` (`23.56 / 0.780 / 0.189` Novel, `28.14 / 0.860 / 0.127` All), and CylinderSplat+ (`23.78 / 0.822 / 0.173` Novel, `28.41 / 0.899 / 0.105` All). As with PanSplat, Splatter360\*'s 360Loc `PCC_DA` (`0.239` Novel / `0.250` All) uses a different depth convention and is not directly comparable with Omni-Scene\* / CylinderSplat+ (`0.83–0.85`); compare WS-PSNR / SSIM / LPIPS only.
 
 ---
 
